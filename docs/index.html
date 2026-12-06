@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trend-line Screener</title>
+<style>
+:root{
+  --bg:#07080a;--panel:#101217;--panel2:#161920;--line:#232733;--text:#e8eaf0;--mute:#8b91a1;
+  --accent:#f5b83d;--green:#2fd18b;--red:#ff5c6c;--blue:#5aa2ff;--chip:#1c2029;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
+header{padding:18px 18px 6px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline}
+h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
+.sub{color:var(--mute)}
+.sub b{color:var(--text)}
+.wrap{padding:0 14px 40px;max-width:1400px;margin:0 auto}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 4px}
+input[type=search],input[type=number],select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 9px;font:inherit}
+input[type=search]{min-width:220px;flex:1;max-width:340px}
+input[type=number]{width:64px}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 11px}
+.btn:hover{border-color:#3a4050}
+.btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin:8px 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 12px 10px}
+.card.off{opacity:.5}
+.card h3{margin:0 0 8px;font-size:13px;font-weight:650;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+.card h3 .own{margin-left:auto;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.lbl{color:var(--mute);font-size:12px;min-width:52px}
+.chip{background:var(--chip);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:4px 10px;font-size:12.5px}
+.chip.on{background:rgba(245,184,61,.14);border-color:var(--accent);color:var(--accent)}
+.sw{position:relative;width:34px;height:20px;border-radius:20px;background:#2a2f3b;border:none;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#9aa0ad;transition:.15s}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:17px;background:#111}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:860px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel2);color:var(--mute);font-weight:600;font-size:12px;cursor:pointer;user-select:none}
+th.sorted{color:var(--accent)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#131620}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tk{font-weight:700}
+.nm{color:var(--mute);font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;display:block}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.tl{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
+.dot{width:8px;height:8px;border-radius:50%}
+.badge{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--chip);color:var(--mute);border:1px solid var(--line)}
+.stick{position:sticky;left:0;background:var(--panel);z-index:1}
+tbody tr:hover .stick{background:#131620}
+.more{display:block;margin:12px auto}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+.saved{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.saved .chip{display:inline-flex;gap:6px;align-items:center}
+.saved .x{color:var(--mute);border:none;background:none;padding:0}
+.foot{color:var(--mute);font-size:12px;margin:14px 4px}
+[hidden]{display:none!important}
+@media (max-width:600px){header{padding:14px 12px 4px}.wrap{padding:0 8px 30px}.cards{grid-template-columns:1fr}input[type=search]{min-width:0;max-width:none;flex:1 1 100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Screener</h1>
+  <div class="sub" id="summary">Loading…</div>
+</header>
+<div class="wrap">
+  <div class="bar">
+    <input type="search" id="q" placeholder="Search ticker or company">
+    <button class="chip" id="mine">My tickers only</button>
+    <button class="btn" id="clear">Clear all</button>
+    <button class="btn primary" id="save">Save screen</button>
+  </div>
+  <div class="bar saved" id="saved"></div>
+
+  <div class="cards">
+    <div class="card" id="c-tl">
+      <h3><button class="sw" data-k="tl"></button>Trend line<span class="own" id="own-tl"></span></h3>
+      <div class="row"><span class="lbl">Type</span><span id="tl-type"></span></div>
+      <div class="row"><span class="lbl">Status</span><span id="tl-st"></span></div>
+      <div class="row"><span class="lbl">Touches</span><span id="tl-t"></span></div>
+    </div>
+    <div class="card" id="c-ma">
+      <h3><button class="sw" data-k="ma"></button>Moving average<span class="own" id="own-ma"></span></h3>
+      <div class="row"><span class="lbl">Price is</span><span id="ma-rel"></span>
+        <span id="ma-tolwrap" class="sub">± <input type="number" id="ma-tol" step="0.5" min="0.5"> %</span></div>
+      <div class="row"><span class="lbl">MA</span><span id="ma-n"></span></div>
+    </div>
+    <div class="card" id="c-rsi">
+      <h3><button class="sw" data-k="rsi"></button>RSI 14<span class="own" id="own-rsi"></span></h3>
+      <div class="row"><span id="rsi-pre"></span></div>
+      <div class="row"><span class="lbl">From</span><input type="number" id="rsi-lo" min="0" max="100">
+        <span class="lbl" style="min-width:0">to</span><input type="number" id="rsi-hi" min="0" max="100"></div>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr id="thead"></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No stock passes every filter that is on.</div>
+  </div>
+  <button class="btn more" id="more" hidden>Show more</button>
+  <div class="foot" id="foot">A stock has to pass every filter that is on. Distances are in ATR(14) units. Click a row to open its chart on TradingView.</div>
+</div>
+
+<script>
+const DEF = {
+  on:{tl:true, ma:true, rsi:true},
+  tl:{type:"any", st:["touch","near"], t:3},
+  ma:{rel:"above", n:150, tol:2},
+  rsi:{lo:40, hi:60},
+  q:"", mine:false, sort:{k:"rk", dir:1}
+};
+let S = structuredClone(DEF), D = null, shown = 150;
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d }catch(e){ return d } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} }
+};
+const ST = {hold:"Holding", near:"Near ≤1.5 ATR", touch:"Touching ≤0.5 ATR", broke:"Broke ≤20d"};
+const STC = {hold:"#5aa2ff", near:"#f5b83d", touch:"#2fd18b", broke:"#ff5c6c"};
+
+function chips(el, items, isOn, onClick){
+  el.innerHTML = "";
+  items.forEach(([v, label]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (isOn(v) ? " on" : "");
+    b.textContent = label;
+    b.onclick = () => { onClick(v); render(); };
+    el.appendChild(b);
+  });
+}
+
+function lineFor(r){
+  const ok = ln => ln && S.tl.st.includes(ln.st) && ln.t >= S.tl.t;
+  const c = [];
+  if (S.tl.type !== "res" && ok(r.sup)) c.push(["sup", r.sup]);
+  if (S.tl.type !== "sup" && ok(r.res)) c.push(["res", r.res]);
+  c.sort((a,b) => Math.abs(a[1].d) - Math.abs(b[1].d));
+  return c[0] || null;
+}
+function anyLine(r){
+  const c = [];
+  if (S.tl.type !== "res" && r.sup) c.push(["sup", r.sup]);
+  if (S.tl.type !== "sup" && r.res) c.push(["res", r.res]);
+  c.sort((a,b) => Math.abs(a[1].d) - Math.abs(b[1].d));
+  return c[0] || null;
+}
+const maPct = r => { const m = r.ma[String(S.ma.n)]; return m ? (r.p / m - 1) * 100 : null; };
+const pass = {
+  tl: r => !!lineFor(r),
+  ma: r => { const v = maPct(r); if (v === null) return false;
+             return S.ma.rel === "above" ? v > 0 : S.ma.rel === "below" ? v < 0 : Math.abs(v) <= S.ma.tol; },
+  rsi: r => r.rsi !== null && r.rsi >= S.rsi.lo && r.rsi <= S.rsi.hi
+};
+function baseOk(r){
+  if (S.mine && !r.x) return false;
+  if (S.q){ const q = S.q.toLowerCase(); if (!r.s.toLowerCase().startsWith(q) && !r.n.toLowerCase().includes(q)) return false; }
+  return true;
+}
+
+function spark(r){
+  const sp = r.sp, n = sp.length, W = 130, H = 34, pad = 2;
+  const sel = lineFor(r) || anyLine(r);
+  let lo = Math.min(...sp), hi = Math.max(...sp);
+  if (sel){ lo = Math.min(lo, sel[1].y0, sel[1].y1); hi = Math.max(hi, sel[1].y0, sel[1].y1); }
+  const x = i => pad + i * (W - 2*pad) / (n - 1), y = v => H - pad - (v - lo) / ((hi - lo) || 1) * (H - 2*pad);
+  const pts = sp.map((v,i) => x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
+  const col = sp[n-1] >= sp[0] ? "var(--green)" : "var(--red)";
+  let ln = "";
+  if (sel){ const L = sel[1]; ln = `<line x1="${x(L.i)}" y1="${y(L.y0)}" x2="${x(n-1)}" y2="${y(L.y1)}" stroke="var(--accent)" stroke-width="1.3" stroke-dasharray="3 2"/>`; }
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polyline fill="none" stroke="${col}" stroke-width="1.4" points="${pts}"/>${ln}</svg>`;
+}
+
+const fmt = (v, d=2) => v === null || v === undefined ? "–" : v.toLocaleString("en-US", {minimumFractionDigits:d, maximumFractionDigits:d});
+const sgn = (v, d=2) => v === null ? "–" : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : ""}${fmt(v, d)}%</span>`;
+
+const COLS = [
+  ["rk","#", r => r.rk, true],
+  ["s","Stock", r => r.s],
+  ["p","Price", r => r.p, true],
+  ["c","Today", r => r.c, true],
+  ["tl","Trend line", r => { const l = lineFor(r) || anyLine(r); return l ? Math.abs(l[1].d) : 99; }, true],
+  ["ma","vs MA", r => maPct(r), true],
+  ["rsi","RSI 14", r => r.rsi, true],
+  ["sp","Last 6 months", null]
+];
+
+function render(){
+  if (!D) return;
+  // controls
+  ["tl","ma","rsi"].forEach(k => {
+    $("c-"+k).classList.toggle("off", !S.on[k]);
+    document.querySelector(`.sw[data-k=${k}]`).classList.toggle("on", S.on[k]);
+  });
+  chips($("tl-type"), [["any","Any"],["sup","Rising support"],["res","Falling resistance"]], v => S.tl.type === v, v => S.tl.type = v);
+  chips($("tl-st"), Object.entries(ST), v => S.tl.st.includes(v), v => {
+    S.tl.st = S.tl.st.includes(v) ? S.tl.st.filter(x => x !== v) : [...S.tl.st, v]; });
+  chips($("tl-t"), [[3,"3+"],[4,"4+"],[5,"5+"],[6,"6+"]], v => S.tl.t === v, v => S.tl.t = v);
+  chips($("ma-rel"), [["above","Above"],["below","Below"],["within","Within"]], v => S.ma.rel === v, v => S.ma.rel = v);
+  $("ma-tolwrap").style.display = S.ma.rel === "within" ? "" : "none";
+  $("ma-tol").value = S.ma.tol;
+  chips($("ma-n"), D.mas.map(m => [m, "MA " + m]), v => S.ma.n === v, v => S.ma.n = v);
+  chips($("rsi-pre"), [["os","Oversold <30"],["ne","Neutral 30–70"],["ob","Overbought >70"]],
+    v => (v==="os"&&S.rsi.lo===0&&S.rsi.hi===30)||(v==="ne"&&S.rsi.lo===30&&S.rsi.hi===70)||(v==="ob"&&S.rsi.lo===70&&S.rsi.hi===100),
+    v => { S.rsi = v==="os" ? {lo:0,hi:30} : v==="ne" ? {lo:30,hi:70} : {lo:70,hi:100}; });
+  $("rsi-lo").value = S.rsi.lo; $("rsi-hi").value = S.rsi.hi;
+  $("mine").classList.toggle("on", S.mine);
+  if (document.activeElement !== $("q")) $("q").value = S.q;
+
+  // filter
+  const base = D.rows.filter(baseOk);
+  ["tl","ma","rsi"].forEach(k => $("own-"+k).textContent = base.filter(pass[k]).length.toLocaleString() + " on its own");
+  let rows = base.filter(r => ["tl","ma","rsi"].every(k => !S.on[k] || pass[k](r)));
+  const col = COLS.find(c => c[0] === S.sort.k) || COLS[0];
+  if (col[2]) rows.sort((a,b) => { const x = col[2](a), y = col[2](b);
+    if (x === null || x === undefined) return 1; if (y === null || y === undefined) return -1;
+    return (x < y ? -1 : x > y ? 1 : 0) * S.sort.dir; });
+
+  $("summary").innerHTML = `<b>${rows.length.toLocaleString()}</b> of ${D.count.toLocaleString()} stocks match · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
+  $("thead").innerHTML = COLS.map(c => `<th data-k="${c[0]}" class="${c[0]===S.sort.k?"sorted":""}${c[0]==="s"?" stick":""}">${c[0]==="ma"?"vs MA "+S.ma.n:c[1]}${c[0]===S.sort.k?(S.sort.dir>0?" ▲":" ▼"):""}</th>`).join("");
+  document.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const k = th.dataset.k; if (k === "sp") return;
+    S.sort = S.sort.k === k ? {k, dir:-S.sort.dir} : {k, dir: k==="s"||k==="rk"||k==="tl" ? 1 : -1}; render(); });
+
+  $("tbody").innerHTML = rows.slice(0, shown).map(r => {
+    const L = lineFor(r) || anyLine(r);
+    const tl = L ? `<span class="tl"><span class="dot" style="background:${STC[L[1].st]}"></span>${L[0]==="sup"?"Support":"Resist."} · ${ST[L[1].st].split(" ")[0]} ${L[1].st==="broke" ? L[1].bd+"d ago" : (L[1].d>=0?"":"")+fmt(L[1].d,1)+" ATR"} · ${L[1].t} touches</span>` : `<span class="sub">–</span>`;
+    return `<tr data-s="${r.s}">
+      <td class="num sub">${r.rk}</td>
+      <td class="stick"><span class="tk">${r.s}</span>${r.x?' <span class="badge">mine</span>':""}<span class="nm">${r.n}</span></td>
+      <td class="num">${fmt(r.p)}</td>
+      <td class="num">${sgn(r.c)}</td>
+      <td>${tl}</td>
+      <td class="num">${sgn(maPct(r))}</td>
+      <td class="num">${r.rsi===null?"–":Math.round(r.rsi)}</td>
+      <td>${spark(r)}</td></tr>`; }).join("");
+  document.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () =>
+    window.open("https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(tr.dataset.s.replace("-", ".")), "_blank"));
+  $("empty").hidden = rows.length > 0;
+  $("more").hidden = rows.length <= shown;
+  $("more").textContent = `Show more (${(rows.length - shown).toLocaleString()} left)`;
+  store.set("screen:current", S);
+  renderSaved();
+}
+
+function renderSaved(){
+  const sv = store.get("screen:saved", {});
+  $("saved").innerHTML = Object.keys(sv).length ? '<span class="lbl">Saved</span>' : "";
+  Object.keys(sv).forEach(name => {
+    const c = document.createElement("span"); c.className = "chip";
+    const a = document.createElement("button"); a.className = "x"; a.style.color = "var(--text)"; a.textContent = name;
+    a.onclick = () => { S = Object.assign(structuredClone(DEF), sv[name]); shown = 150; render(); };
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+    x.onclick = () => { delete sv[name]; store.set("screen:saved", sv); renderSaved(); };
+    c.append(a, x); $("saved").appendChild(c);
+  });
+}
+
+document.querySelectorAll(".sw").forEach(b => b.onclick = () => { S.on[b.dataset.k] = !S.on[b.dataset.k]; render(); });
+$("q").oninput = e => { S.q = e.target.value.trim(); shown = 150; render(); };
+$("mine").onclick = () => { S.mine = !S.mine; render(); };
+$("clear").onclick = () => { S = structuredClone(DEF); S.on = {tl:false, ma:false, rsi:false}; shown = 150; render(); };
+$("ma-tol").onchange = e => { S.ma.tol = Math.max(0.1, +e.target.value || 2); render(); };
+$("rsi-lo").onchange = e => { S.rsi.lo = +e.target.value || 0; render(); };
+$("rsi-hi").onchange = e => { S.rsi.hi = e.target.value === "" ? 100 : +e.target.value; render(); };
+$("more").onclick = () => { shown += 300; render(); };
+$("save").onclick = () => {
+  const name = (window.prompt ? prompt("Name this screen") : null) || ("Screen " + new Date().toLocaleDateString());
+  const sv = store.get("screen:saved", {}); sv[name] = structuredClone(S); store.set("screen:saved", sv); renderSaved(); };
+
+S = Object.assign(structuredClone(DEF), store.get("screen:current", {}));
+fetch("data.json", {cache:"no-cache"}).then(r => r.json()).then(d => {
+  D = d;
+  $("foot").textContent += ` Data built ${d.built}.`;
+  render();
+}).catch(e => { $("summary").textContent = "Could not load data.json – the nightly run may not have finished yet."; });
+</script>
+</body>
+</html>

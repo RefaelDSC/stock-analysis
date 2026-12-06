@@ -1,0 +1,44 @@
+name: Nightly screener build
+
+on:
+  schedule:
+    # 22:30 UTC Mon-Fri = after the US close (00:30 Israel time)
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Build data.json
+        run: python screener/build.py
+
+      - name: Commit data
+        run: |
+          git config user.name "screener-bot"
+          git config user.email "screener-bot@users.noreply.github.com"
+          git add docs/data.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Data update $(date -u +%Y-%m-%d)"
+            git push
+          fi
