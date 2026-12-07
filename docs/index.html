@@ -26,7 +26,8 @@ button{font:inherit;cursor:pointer}
 .btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin:8px 0 12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 12px 10px}
-.card.off{opacity:.5}
+.card.off .row{opacity:.45}
+.card.off .row:first-of-type{opacity:1}
 .card h3{margin:0 0 8px;font-size:13px;font-weight:650;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
 .card h3 .own{margin-left:auto;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
@@ -80,18 +81,21 @@ tbody tr:hover .stick{background:#131620}
   <div class="cards">
     <div class="card" id="c-tl">
       <h3><button class="sw" data-k="tl"></button>Trend line<span class="own" id="own-tl"></span></h3>
+      <div class="row"><span id="any-tl"></span></div>
       <div class="row"><span class="lbl">Type</span><span id="tl-type"></span></div>
       <div class="row"><span class="lbl">Status</span><span id="tl-st"></span></div>
       <div class="row"><span class="lbl">Touches</span><span id="tl-t"></span></div>
     </div>
     <div class="card" id="c-ma">
       <h3><button class="sw" data-k="ma"></button>Moving average<span class="own" id="own-ma"></span></h3>
+      <div class="row"><span id="any-ma"></span></div>
       <div class="row"><span class="lbl">Price is</span><span id="ma-rel"></span>
         <span id="ma-tolwrap" class="sub">± <input type="number" id="ma-tol" step="0.5" min="0.5"> %</span></div>
       <div class="row"><span class="lbl">MA</span><span id="ma-n"></span></div>
     </div>
     <div class="card" id="c-rsi">
       <h3><button class="sw" data-k="rsi"></button>RSI 14<span class="own" id="own-rsi"></span></h3>
+      <div class="row"><span id="any-rsi"></span></div>
       <div class="row"><span id="rsi-pre"></span></div>
       <div class="row"><span class="lbl">From</span><input type="number" id="rsi-lo" min="0" max="100">
         <span class="lbl" style="min-width:0">to</span><input type="number" id="rsi-hi" min="0" max="100"></div>
@@ -106,7 +110,7 @@ tbody tr:hover .stick{background:#131620}
     <div class="empty" id="empty" hidden>No stock passes every filter that is on.</div>
   </div>
   <button class="btn more" id="more" hidden>Show more</button>
-  <div class="foot" id="foot">A stock has to pass every filter that is on. Distances are in ATR(14) units. Click a row to open its chart on TradingView.</div>
+  <div class="foot" id="foot">A stock has to pass every filter that is on. Typing in search shows every match, filters or not. Distances are in ATR(14) units. Click a row to open its chart on TradingView.</div>
 </div>
 
 <script>
@@ -126,13 +130,13 @@ const store = {
 const ST = {hold:"Holding", near:"Near ≤1.5 ATR", touch:"Touching ≤0.5 ATR", broke:"Broke ≤20d"};
 const STC = {hold:"#5aa2ff", near:"#f5b83d", touch:"#2fd18b", broke:"#ff5c6c"};
 
-function chips(el, items, isOn, onClick){
+function chips(el, items, isOn, onClick, k){
   el.innerHTML = "";
   items.forEach(([v, label]) => {
     const b = document.createElement("button");
     b.className = "chip" + (isOn(v) ? " on" : "");
     b.textContent = label;
-    b.onclick = () => { onClick(v); render(); };
+    b.onclick = () => { onClick(v); if (k) S.on[k] = true; render(); };
     el.appendChild(b);
   });
 }
@@ -199,17 +203,20 @@ function render(){
     $("c-"+k).classList.toggle("off", !S.on[k]);
     document.querySelector(`.sw[data-k=${k}]`).classList.toggle("on", S.on[k]);
   });
-  chips($("tl-type"), [["any","Any"],["sup","Rising support"],["res","Falling resistance"]], v => S.tl.type === v, v => S.tl.type = v);
-  chips($("tl-st"), Object.entries(ST), v => S.tl.st.includes(v), v => {
-    S.tl.st = S.tl.st.includes(v) ? S.tl.st.filter(x => x !== v) : [...S.tl.st, v]; });
-  chips($("tl-t"), [[3,"3+"],[4,"4+"],[5,"5+"],[6,"6+"]], v => S.tl.t === v, v => S.tl.t = v);
-  chips($("ma-rel"), [["above","Above"],["below","Below"],["within","Within"]], v => S.ma.rel === v, v => S.ma.rel = v);
+  [["tl","Any – no trend-line filter"],["ma","Any – no MA filter"],["rsi","Any RSI"]].forEach(([k,label]) =>
+    chips($("any-"+k), [[k,label]], () => !S.on[k], () => { S.on[k] = !S.on[k]; }));
+  chips($("tl-type"), [["any","Any"],["sup","Rising support"],["res","Falling resistance"]], v => S.tl.type === v, v => S.tl.type = v, "tl");
+  chips($("tl-st"), [["all","Any status"], ...Object.entries(ST)], v => v === "all" ? S.tl.st.length === 4 : S.tl.st.includes(v), v => {
+    if (v === "all") S.tl.st = Object.keys(ST);
+    else S.tl.st = S.tl.st.includes(v) ? S.tl.st.filter(x => x !== v) : [...S.tl.st, v]; }, "tl");
+  chips($("tl-t"), [[3,"3+"],[4,"4+"],[5,"5+"],[6,"6+"]], v => S.tl.t === v, v => S.tl.t = v, "tl");
+  chips($("ma-rel"), [["above","Above"],["below","Below"],["within","Within"]], v => S.ma.rel === v, v => S.ma.rel = v, "ma");
   $("ma-tolwrap").style.display = S.ma.rel === "within" ? "" : "none";
   $("ma-tol").value = S.ma.tol;
-  chips($("ma-n"), D.mas.map(m => [m, "MA " + m]), v => S.ma.n === v, v => S.ma.n = v);
+  chips($("ma-n"), D.mas.map(m => [m, "MA " + m]), v => S.ma.n === v, v => S.ma.n = v, "ma");
   chips($("rsi-pre"), [["os","Oversold <30"],["ne","Neutral 30–70"],["ob","Overbought >70"]],
     v => (v==="os"&&S.rsi.lo===0&&S.rsi.hi===30)||(v==="ne"&&S.rsi.lo===30&&S.rsi.hi===70)||(v==="ob"&&S.rsi.lo===70&&S.rsi.hi===100),
-    v => { S.rsi = v==="os" ? {lo:0,hi:30} : v==="ne" ? {lo:30,hi:70} : {lo:70,hi:100}; });
+    v => { S.rsi = v==="os" ? {lo:0,hi:30} : v==="ne" ? {lo:30,hi:70} : {lo:70,hi:100}; }, "rsi");
   $("rsi-lo").value = S.rsi.lo; $("rsi-hi").value = S.rsi.hi;
   $("mine").classList.toggle("on", S.mine);
   if (document.activeElement !== $("q")) $("q").value = S.q;
@@ -217,13 +224,14 @@ function render(){
   // filter
   const base = D.rows.filter(baseOk);
   ["tl","ma","rsi"].forEach(k => $("own-"+k).textContent = base.filter(pass[k]).length.toLocaleString() + " on its own");
-  let rows = base.filter(r => ["tl","ma","rsi"].every(k => !S.on[k] || pass[k](r)));
+  const searching = S.q.length > 0;
+  let rows = searching ? base : base.filter(r => ["tl","ma","rsi"].every(k => !S.on[k] || pass[k](r)));
   const col = COLS.find(c => c[0] === S.sort.k) || COLS[0];
   if (col[2]) rows.sort((a,b) => { const x = col[2](a), y = col[2](b);
     if (x === null || x === undefined) return 1; if (y === null || y === undefined) return -1;
     return (x < y ? -1 : x > y ? 1 : 0) * S.sort.dir; });
 
-  $("summary").innerHTML = `<b>${rows.length.toLocaleString()}</b> of ${D.count.toLocaleString()} stocks match · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
+  $("summary").innerHTML = `<b>${rows.length.toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : "match"} · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
   $("thead").innerHTML = COLS.map(c => `<th data-k="${c[0]}" class="${c[0]===S.sort.k?"sorted":""}${c[0]==="s"?" stick":""}">${c[0]==="ma"?"vs MA "+S.ma.n:c[1]}${c[0]===S.sort.k?(S.sort.dir>0?" ▲":" ▼"):""}</th>`).join("");
   document.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k; if (k === "sp") return;
@@ -267,9 +275,9 @@ document.querySelectorAll(".sw").forEach(b => b.onclick = () => { S.on[b.dataset
 $("q").oninput = e => { S.q = e.target.value.trim(); shown = 150; render(); };
 $("mine").onclick = () => { S.mine = !S.mine; render(); };
 $("clear").onclick = () => { S = structuredClone(DEF); S.on = {tl:false, ma:false, rsi:false}; shown = 150; render(); };
-$("ma-tol").onchange = e => { S.ma.tol = Math.max(0.1, +e.target.value || 2); render(); };
-$("rsi-lo").onchange = e => { S.rsi.lo = +e.target.value || 0; render(); };
-$("rsi-hi").onchange = e => { S.rsi.hi = e.target.value === "" ? 100 : +e.target.value; render(); };
+$("ma-tol").onchange = e => { S.on.ma = true; S.ma.tol = Math.max(0.1, +e.target.value || 2); render(); };
+$("rsi-lo").onchange = e => { S.on.rsi = true; S.rsi.lo = +e.target.value || 0; render(); };
+$("rsi-hi").onchange = e => { S.on.rsi = true; S.rsi.hi = e.target.value === "" ? 100 : +e.target.value; render(); };
 $("more").onclick = () => { shown += 300; render(); };
 $("save").onclick = () => {
   const name = (window.prompt ? prompt("Name this screen") : null) || ("Screen " + new Date().toLocaleDateString());
