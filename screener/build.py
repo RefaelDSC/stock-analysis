@@ -43,7 +43,7 @@ EXTRA_TICKERS = ["SOXL", "TQQQ", "NVDL", "BITU", "SQQQ", "SPY", "QQQ"]
 NASDAQ_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
 BAD_NAME_RE = re.compile(r"\b(warrants?|rights?|units?|preferred|depositary shares?|notes due|debentures?|"
-                         r"acquisition corp(oration)?)\b|\d%", re.I)
+                         r"acquisition corp(oration)?|etns?|exchange traded notes?|inverse|leveraged|[123]x)\b|\d%", re.I)
 
 
 def _fetch(url: str) -> str:

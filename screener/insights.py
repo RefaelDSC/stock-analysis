@@ -105,10 +105,12 @@ def main() -> None:
                 ma(r, 150) - 0.5 * atr, (5 if tested else 0) + (2 if c > 0 else 0) + min(m150["x"], 60) / 10))
 
         # leaders
-        if m50 and m50["d"] > 0 and m150["d"] > 0 and (m150["sl"] or 0) > 0 and hi is not None and hi >= -8 and r20 > spy_r20:
+        if m50 and m50["d"] > 0 and m150["d"] > 0 and (m150["sl"] or 0) > 0 and hi is not None and hi >= -8 \
+                and r20 > spy_r20 and rsi < 80 and m150["d"] < 40:
             out["strong"].append(card(
                 r, "strong", f"{r20:+.1f}% ב־20 יום מול SPY {spy_r20:+.1f}%, {abs(hi):.1f}% מתחת לשיא שנתי",
-                max(ma(r, 50) - 0.5 * atr, r["p"] - 2.5 * atr), r20 - spy_r20, rel20=round(r20 - spy_r20, 2)))
+                max(ma(r, 50) - 0.5 * atr, r["p"] - 2.5 * atr), min(r20 - spy_r20, 30) + hi - (r["rk"] / 500),
+                rel20=round(r20 - spy_r20, 2)))
 
         # relative strength today
         if m150["d"] > 0 and ((day == "weak" and c > 0.5) or (day != "weak" and c - spy_c >= 2 and vr >= 1.3)):
