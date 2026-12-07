@@ -87,7 +87,7 @@ def download(tickers: list[str]) -> dict[str, pd.DataFrame]:
         for attempt in range(3):
             try:
                 df = yf.download(batch, start=start, interval="1d", group_by="ticker",
-                                 auto_adjust=True, threads=True, progress=False)
+                                 auto_adjust=False, threads=True, progress=False)
                 break
             except Exception as e:  # network hiccup / rate limit
                 print(f"  batch {i} attempt {attempt + 1} failed: {e}", flush=True)
