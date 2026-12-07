@@ -4,7 +4,7 @@ A free nightly screener for US stocks: trend lines (rising support / falling res
 
 - **Data:** NASDAQ Trader symbol lists + daily bars from Yahoo Finance (`yfinance`).
 - **Universe:** US common stocks with price ≥ $5 and 20-day average dollar volume ≥ $10M, plus the tickers in `EXTRA_TICKERS` (always included, marked "mine").
-- **Schedule:** GitHub Actions, Mon–Fri at 22:30 UTC, writes `docs/data.json`.
+- **Schedule:** GitHub Actions, Mon–Fri at 21:17 UTC, writes `docs/data.json` and `docs/insights.json` (daily setups).
 - **Site:** GitHub Pages serving `docs/`.
 
 ## Trend-line rules (`screener/trendlines.py`)
