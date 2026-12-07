@@ -60,6 +60,13 @@ tbody tr:hover .stick{background:#131620}
 .saved .chip{display:inline-flex;gap:6px;align-items:center}
 .saved .x{color:var(--mute);border:none;background:none;padding:0}
 .foot{color:var(--mute);font-size:12px;margin:14px 4px}
+.legend{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 14px;margin:0 0 12px;direction:rtl;text-align:right;line-height:1.65}
+.legend summary{cursor:pointer;padding:8px 0;font-weight:650;color:var(--accent)}
+.legend h4{margin:12px 0 4px;font-size:14px}
+.legend ul{margin:0 0 6px;padding-right:18px;padding-left:0}
+.legend li{margin:2px 0}
+.legend b{color:var(--text)}
+.legend .sub{font-size:12.5px}
 [hidden]{display:none!important}
 @media (max-width:600px){header{padding:14px 12px 4px}.wrap{padding:0 8px 30px}.cards{grid-template-columns:1fr}input[type=search]{min-width:0;max-width:none;flex:1 1 100%}}
 </style>
@@ -102,6 +109,56 @@ tbody tr:hover .stick{background:#131620}
     </div>
   </div>
 
+
+  <details class="legend" id="legend">
+    <summary>מקרא – מה כל סנן אומר</summary>
+    <p class="sub">מניה מוצגת רק אם היא עוברת את <b>כל</b> הסננים שמופעלים (המתג הצהוב). "Any" מבטל סנן. מספר "on its own" = כמה מניות עוברות את הסנן הזה לבדו. חיפוש לפי שם או סימול מציג כל התאמה, בלי קשר לסננים.</p>
+
+    <h4>📈 Trend line – קו מגמה</h4>
+    <ul>
+      <li>קו ישר שמחובר בין שפלים (תמיכה) או בין שיאים (התנגדות) ב־6 החודשים האחרונים. בגרף הקטן בטבלה הוא הקו הצהוב המקווקו.</li>
+      <li><b>Rising support – תמיכה עולה:</b> קו שעובר מתחת למחיר ועולה עם הזמן; כל שפל גבוה מהקודם. כל עוד המחיר מעליו – מגמת עלייה תקינה.</li>
+      <li><b>Falling resistance – התנגדות יורדת:</b> קו שעובר מעל המחיר ויורד עם הזמן; כל שיא נמוך מהקודם. פריצה שלו כלפי מעלה היא לרוב סימן חיובי.</li>
+      <li><b>Any:</b> כל אחד משני הסוגים (מוצג הקרוב יותר למחיר).</li>
+    </ul>
+    <h4>סטטוס – כמה המחיר קרוב לקו</h4>
+    <p class="sub">המרחק נמדד ב־ATR – התנודה היומית הממוצעת של המניה ב־14 ימים. כך "קרוב" אומר אותו דבר במניה של 5$ ובמניה של 500$. לדוגמה: ATR של 3$ ומחיר 2$ מעל הקו = 0.7 ATR.</p>
+    <ul>
+      <li><b>Touching ≤0.5 ATR – נוגע:</b> המחיר צמוד לקו (עד חצי תנודה יומית). כאן בדרך כלל מחליטים: התמיכה מחזיקה או נשברת.</li>
+      <li><b>Near ≤1.5 ATR – קרוב:</b> יום–יומיים תנודה רגילה מהקו.</li>
+      <li><b>Holding – מחזיק:</b> הקו שלם אבל המחיר רחוק ממנו (יותר מ־1.5 ATR).</li>
+      <li><b>Broke ≤20d – נשבר:</b> סגירה מעבר לקו ביותר מחצי ATR ב־20 ימי המסחר האחרונים. בתמיכה = ירידה מתחת לקו (שלילי). בהתנגדות = פריצה מעליו (חיובי). בטבלה רואים כמה ימים עברו.</li>
+      <li>סימן מינוס (למשל ‎-0.1 ATR) = המחיר מעט מעבר לקו, אבל עדיין לא מספיק כדי להיחשב שבירה.</li>
+    </ul>
+    <h4>נגיעות – Touches</h4>
+    <ul>
+      <li>כמה פעמים המחיר חזר אל הקו (שפל או שיא בטווח חצי ATR ממנו). מינימום 3 כדי שזה ייחשב קו. יותר נגיעות = קו שהשוק "מכבד" יותר.</li>
+    </ul>
+
+    <h4>〰️ Moving average – ממוצע נע</h4>
+    <ul>
+      <li>מחיר הסגירה הממוצע ב־X הימים האחרונים. MA 10/20/21 = טווח קצר, MA 50 = בינוני, MA 100/150/200 = מגמה ארוכה.</li>
+      <li><b>Above – מעל:</b> המחיר מעל הממוצע – בדרך כלל מגמה חיובית בטווח הזה. <b>Below – מתחת:</b> ההפך.</li>
+      <li><b>Within – בטווח:</b> המחיר במרחק עד X% מהממוצע (אתה קובע את ה־%) – מניות שחזרו "לבדוק" את הממוצע.</li>
+      <li>העמודה "vs MA" בטבלה = כמה % המחיר מעל (+) או מתחת (−) לממוצע שבחרת.</li>
+    </ul>
+
+    <h4>⚡ RSI 14 – מדד עוצמה יחסית</h4>
+    <ul>
+      <li>מספר בין 0 ל־100 שמודד את עוצמת העליות מול הירידות ב־14 הימים האחרונים.</li>
+      <li><b>Oversold &lt;30 – מכירת יתר:</b> ירידות חדות; לפעמים קודם לריבאונד, אבל לא בהכרח.</li>
+      <li><b>Neutral 30–70 – ניטרלי.</b> הטווח 40–60 = מניה "רגועה" בלי מומנטום קיצוני.</li>
+      <li><b>Overbought &gt;70 – קניית יתר:</b> עליות חזקות; מומנטום, אך גם סיכון לתיקון.</li>
+      <li>From / to – טווח מותאם אישית.</li>
+    </ul>
+
+    <h4>שאר הטבלה</h4>
+    <ul>
+      <li><b>#</b> = דירוג לפי מחזור מסחר יומי ממוצע (1 = הנסחרת ביותר). <b>Today</b> = שינוי ביום המסחר האחרון. <b>Last 6 months</b> = גרף מחיר (ירוק = עלה בתקופה, אדום = ירד) עם קו המגמה.</li>
+      <li><b>mine</b> = הסימולים הקבועים שלך. "My tickers only" מציג רק אותם. לחיצה על שורה פותחת את הגרף ב־TradingView.</li>
+      <li>הנתונים מתעדכנים כל לילה (ב׳–ו׳, 00:30) לפי מחיר הסגירה האחרון. אין כאן המלצה – זה כלי סינון.</li>
+    </ul>
+  </details>
   <div class="tablewrap">
     <table>
       <thead><tr id="thead"></tr></thead>
