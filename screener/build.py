@@ -135,6 +135,36 @@ def analyse(sym: str, name: str, df: pd.DataFrame, extra: bool) -> dict | None:
     w = min(LOOKBACK, n)
     sup, res = best_lines(high[-w:], low[-w:], close[-w:], atr[-w:])
 
+    # moving-average state: distance, days since the last cross, 10-day slope, today's low vs MA
+    mx = {}
+    for m in MA_LIST:
+        if n < m + 12:
+            continue
+        ma_s = pd.Series(close).rolling(m).mean().to_numpy()
+        above = close > ma_s
+        valid = np.isfinite(ma_s)
+        run = 0
+        for k in range(n - 1, -1, -1):
+            if not valid[k] or above[k] != above[-1]:
+                break
+            run += 1
+        prev = 0                                              # length of the run before the current one
+        for k in range(n - 1 - run, -1, -1):
+            if not valid[k] or above[k] == above[-1]:
+                break
+            prev += 1
+        mx[str(m)] = {
+            "d": r2((price / ma_s[-1] - 1) * 100),            # % above (+) / below (-) the MA
+            "x": run if above[-1] else -run,                  # +k: above for k days, -k: below for k days
+            "sl": r2((ma_s[-1] / ma_s[-11] - 1) * 100),       # MA change over 10 days, %
+            "lo": r2((low[-1] / ma_s[-1] - 1) * 100),         # today's low vs MA, %
+            "pr": prev,                                       # days spent on the other side before the cross
+        }
+
+    def ret(k):
+        return r2((price / close[-1 - k] - 1) * 100) if n > k else None
+    vol20 = float(np.nanmean(vol[-21:-1])) if n > 21 else float("nan")
+
     step = 1
     spark = [round(float(c), 2) for c in close[-w::step]]
     return {
@@ -143,6 +173,11 @@ def analyse(sym: str, name: str, df: pd.DataFrame, extra: bool) -> dict | None:
         "p": r2(price),
         "c": r2((price / close[-2] - 1) * 100) if n > 1 else None,
         "ma": mas,
+        "mx": mx,
+        "r5": ret(5),
+        "r20": ret(20),
+        "vr": r2(vol[-1] / vol20) if vol20 and np.isfinite(vol20) and vol20 > 0 else None,
+        "hi": r2((price / np.nanmax(high[-252:]) - 1) * 100),   # % below the 52-week high
         "rsi": r2(rsi[-1]),
         "atr": r2(atr[-1]),
         "dv": round(dollar_vol / 1e6, 1),
