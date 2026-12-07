@@ -4,6 +4,7 @@ Daily moving-average setups from docs/data.json -> docs/insights.json (no networ
 The main yardstick is MA 150 (also MA 50 / MA 200 crosses). Setups:
   cross_up   crossed ABOVE MA 150 / 200 / 50 in the last 1-3 days after >= 10 days below
   knocking   just below MA 150 (0-3%) and rising (up today and over 5 days): trying to break it
+  retest     crossed above MA 150 4-10 days ago and today's low touched/dipped under it, close above it
   defend     above MA 150 for >= 10 days, now within 0-2.5% of it or tested it intraday and held
   strong     leaders: above MA 50 and MA 150, MA 150 rising, within 8% of the 52-week high,
              best 20-day return vs SPY
@@ -67,7 +68,7 @@ def main() -> None:
     spy_r20 = (spy or {}).get("r20") or 0.0
     day = "weak" if spy_c <= -0.3 else "strong" if spy_c >= 0.3 else "flat"
 
-    out = {k: [] for k in ("cross_up", "knocking", "defend", "strong", "rs_today", "support", "breakout", "warning")}
+    out = {k: [] for k in ("cross_up", "retest", "knocking", "defend", "strong", "rs_today", "support", "breakout", "warning")}
     for r in rows:
         if r["s"] in ("SPY", "QQQ"):
             continue
@@ -95,6 +96,16 @@ def main() -> None:
             out["knocking"].append(card(
                 r, "knocking", f"{abs(m150['d']):.1f}% מתחת ל־MA150, עלתה היום ו־{r5:.1f}% ב־5 ימים",
                 r["p"] - 1.5 * atr, -abs(m150["d"]) * 3 + r5 + min(vr, 3) * 2))
+
+        # recent cross now retesting MA150: low touched or dipped below it, close back above
+        if 4 <= m150["x"] <= 10 and m150["lo"] <= 0.3 and m150["d"] > 0:
+            low_px = ma(r, 150) * (1 + m150["lo"] / 100)
+            out["retest"].append(card(
+                r, "retest", (f"חצתה את MA150 לפני {m150['x']} ימים; היום ירדה עד {low_px:.2f} "
+                              f"({m150['lo']:+.1f}% מהממוצע) וסגרה {m150['d']:.1f}% מעליו"),
+                min(low_px, ma(r, 150)) - 0.5 * atr,
+                m150["d"] * 2 + max(c, 0) + min(vr, 3) * 2 + (2 if (m150["sl"] or 0) > 0 else 0),
+                low=round(low_px, 2), ma=150))
 
         # defending MA150 from above
         if m150["x"] >= 10 and (0 <= m150["d"] <= 2.5 or (m150["lo"] <= 0.3 and m150["d"] > 0)) and (m150["sl"] or 0) >= 0:
