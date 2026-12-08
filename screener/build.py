@@ -38,7 +38,7 @@ MA_LIST = [10, 20, 21, 50, 100, 150, 200]
 LOOKBACK = 126                   # ~6 months of trading days for trend lines + sparkline
 HISTORY_DAYS = 430               # calendar days to download (enough for MA 200 + 6m)
 CHUNK = 150
-EXTRA_TICKERS = ["SOXL", "TQQQ", "NVDL", "BITU", "SQQQ", "SPY", "QQQ"]
+EXTRA_TICKERS = ["SOXL", "TQQQ", "NVDL", "BITU", "SQQQ", "NBIS", "SPY", "QQQ"]
 
 NASDAQ_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
