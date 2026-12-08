@@ -141,6 +141,7 @@ tbody tr:hover .stick{background:#131620}
       <li><b>Above – מעל:</b> המחיר מעל הממוצע – בדרך כלל מגמה חיובית בטווח הזה. <b>Below – מתחת:</b> ההפך.</li>
       <li><b>Crossed up / down ≤3d – חצתה:</b> המחיר חצה את הממוצע כלפי מעלה / מטה ב־3 הימים האחרונים.</li>
       <li><b>Retest after cross – חצתה ובודקת:</b> חצתה את הממוצע כלפי מעלה לפני 4–10 ימים, היום הנמוך נגע בו או ירד מתחתיו, והסגירה מעליו. "בדיקה חוזרת" – לרוב רגע קריטי.</li>
+      <li><b>Retest, 1-day slip – ירדה ליום אחד וחזרה:</b> כמו הבדיקה החוזרת, אבל באמצע הייתה סגירה אחת עד 1% מתחת לממוצע, וביום המסחר הבא חזרה מעליו. פחות נקייה, ולכן מוצגת בנפרד.</li>
       <li><b>Within – בטווח:</b> המחיר במרחק עד X% מהממוצע (אתה קובע את ה־%) – מניות שחזרו "לבדוק" את הממוצע.</li>
       <li>העמודה "vs MA" בטבלה = כמה % המחיר מעל (+) או מתחת (−) לממוצע שבחרת.</li>
     </ul>
@@ -220,6 +221,7 @@ const pass = {
   tl: r => !!lineFor(r),
   ma: r => { const v = maPct(r); if (v === null) return false;
              if (S.ma.rel === "retest") { const m = (r.mx || {})[String(S.ma.n)]; return !!m && m.x >= 4 && m.x <= 10 && m.lo <= 0.3 && m.d > 0; }
+             if (S.ma.rel === "slip") { const m = (r.mx || {})[String(S.ma.n)]; return !!m && !(m.x >= 4 && m.x <= 10 && m.lo <= 0.3) && m.x2 >= 4 && m.x2 <= 10 && m.d > 0 && (m.lo <= 0.3 || m.sg === 1); }
              if (S.ma.rel === "xup" || S.ma.rel === "xdn") { const m = (r.mx || {})[String(S.ma.n)]; if (!m) return false;
                return S.ma.rel === "xup" ? (m.x >= 1 && m.x <= 3) : (m.x <= -1 && m.x >= -3); }
              return S.ma.rel === "above" ? v > 0 : S.ma.rel === "below" ? v < 0 : Math.abs(v) <= S.ma.tol; },
@@ -272,7 +274,7 @@ function render(){
     if (v === "all") S.tl.st = Object.keys(ST);
     else S.tl.st = S.tl.st.includes(v) ? S.tl.st.filter(x => x !== v) : [...S.tl.st, v]; }, "tl");
   chips($("tl-t"), [[3,"3+"],[4,"4+"],[5,"5+"],[6,"6+"]], v => S.tl.t === v, v => S.tl.t = v, "tl");
-  chips($("ma-rel"), [["above","Above"],["below","Below"],["within","Within"],["xup","Crossed up ≤3d"],["xdn","Crossed down ≤3d"],["retest","Retest after cross"]], v => S.ma.rel === v, v => S.ma.rel = v, "ma");
+  chips($("ma-rel"), [["above","Above"],["below","Below"],["within","Within"],["xup","Crossed up ≤3d"],["xdn","Crossed down ≤3d"],["retest","Retest after cross"],["slip","Retest, 1-day slip"]], v => S.ma.rel === v, v => S.ma.rel = v, "ma");
   $("ma-tolwrap").style.display = S.ma.rel === "within" ? "" : "none";
   $("ma-tol").value = S.ma.tol;
   chips($("ma-n"), D.mas.map(m => [m, "MA " + m]), v => S.ma.n === v, v => S.ma.n = v, "ma");

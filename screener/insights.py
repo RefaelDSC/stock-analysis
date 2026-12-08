@@ -5,6 +5,8 @@ The main yardstick is MA 150 (also MA 50 / MA 200 crosses). Setups:
   cross_up   crossed ABOVE MA 150 / 200 / 50 in the last 1-3 days after >= 10 days below
   knocking   just below MA 150 (0-3%) and rising (up today and over 5 days): trying to break it
   retest     crossed above MA 150 4-10 days ago and today's low touched/dipped under it, close above it
+  retest_slip same, but one daily close in between was up to 1% below MA 150 and the next close was back
+             above it (the slip does not reset the day count); today tested the MA or is the recovery day
   defend     above MA 150 for >= 10 days, now within 0-2.5% of it or tested it intraday and held
   strong     leaders: above MA 50 and MA 150, MA 150 rising, within 8% of the 52-week high,
              best 20-day return vs SPY
@@ -25,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "docs" / "data.json"
 OUT = ROOT / "docs" / "insights.json"
 TOP = 10
+NO_CAP = ("retest", "retest_slip")  # never truncated: these must not be missed
 
 
 def mx(r, n):
@@ -68,7 +71,7 @@ def main() -> None:
     spy_r20 = (spy or {}).get("r20") or 0.0
     day = "weak" if spy_c <= -0.3 else "strong" if spy_c >= 0.3 else "flat"
 
-    out = {k: [] for k in ("cross_up", "retest", "knocking", "defend", "strong", "rs_today", "support", "breakout", "warning")}
+    out = {k: [] for k in ("cross_up", "retest", "retest_slip", "knocking", "defend", "strong", "rs_today", "support", "breakout", "warning")}
     for r in rows:
         if r["s"] in ("SPY", "QQQ"):
             continue
@@ -106,6 +109,17 @@ def main() -> None:
                 min(low_px, ma(r, 150)) - 0.5 * atr,
                 m150["d"] * 2 + max(c, 0) + min(vr, 3) * 2 + (2 if (m150["sl"] or 0) > 0 else 0),
                 low=round(low_px, 2), ma=150))
+
+        # same retest, but one close in between slipped (<= 1%) below MA150 and recovered the next day
+        elif 4 <= m150.get("x2", 0) <= 10 and m150["d"] > 0 and (m150["lo"] <= 0.3 or m150["sg"] == 1):
+            low_px = ma(r, 150) * (1 + m150["lo"] / 100)
+            ago = "ביום המסחר הקודם" if m150["sg"] == 1 else f"לפני {m150['sg']} ימי מסחר"
+            out["retest_slip"].append(card(
+                r, "retest_slip", (f"חצתה את MA150 לפני {m150['x2']} ימים, ירדה ליום אחד וחזרה (סגרה מתחתיו {ago}); "
+                                   f"היום נמוך {low_px:.2f} וסגירה {m150['d']:.1f}% מעליו"),
+                min(low_px, ma(r, 150)) - 0.5 * atr,
+                m150["d"] * 2 + max(c, 0) + min(vr, 3) * 2 + (2 if (m150["sl"] or 0) > 0 else 0),
+                low=round(low_px, 2), ma=150, days_since_cross=m150["x2"], slip_days_ago=m150["sg"]))
 
         # defending MA150 from above
         if m150["x"] >= 10 and (0 <= m150["d"] <= 2.5 or (m150["lo"] <= 0.3 and m150["d"] > 0)) and (m150["sl"] or 0) >= 0:
@@ -153,7 +167,7 @@ def main() -> None:
     for k, lst in out.items():
         counts[k] = len(lst)
         lst.sort(key=lambda x: (-x["score"], x["rk"]))
-        out[k] = [x for x in lst if x["plan"] or k == "warning"][:TOP]
+        out[k] = [x for x in lst if x["plan"] or k == "warning" or k in NO_CAP][:None if k in NO_CAP else TOP]
 
     def breadth(n):
         vals = [v for v in (mx(r, n) for r in rows) if v]

@@ -38,6 +38,7 @@ MA_LIST = [10, 20, 21, 50, 100, 150, 200]
 LOOKBACK = 126                   # ~6 months of trading days for trend lines + sparkline
 HISTORY_DAYS = 430               # calendar days to download (enough for MA 200 + 6m)
 CHUNK = 150
+SLIP_MAX_PCT = 1.0               # a one-day close up to this % below an MA does not reset "days since cross"
 EXTRA_TICKERS = ["SOXL", "TQQQ", "NVDL", "BITU", "SQQQ", "NBIS", "SPY", "QQQ"]
 
 NASDAQ_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
@@ -113,6 +114,26 @@ def r2(x) -> float | None:
     return round(float(x), 2)
 
 
+def run_with_slip(close: np.ndarray, ma_s: np.ndarray) -> tuple[int, int]:
+    """Days above the MA, forgiving ONE single-day close below it (by at most SLIP_MAX_PCT).
+
+    Returns (days, slip): days since the cross including the slip day, and how many trading
+    days ago the slip was (1 = yesterday, 0 = none). (0, 0) when the last close is not above.
+    """
+    days, slip, k = 0, 0, len(close) - 1
+    while k >= 0 and np.isfinite(ma_s[k]):
+        if close[k] <= ma_s[k]:
+            ok = (days > 0 and slip == 0 and k > 0 and np.isfinite(ma_s[k - 1])
+                  and close[k - 1] > ma_s[k - 1]
+                  and (1 - close[k] / ma_s[k]) * 100 <= SLIP_MAX_PCT)
+            if not ok:
+                break
+            slip = days
+        days += 1
+        k -= 1
+    return days, slip
+
+
 def analyse(sym: str, name: str, df: pd.DataFrame, extra: bool) -> dict | None:
     close = df["Close"].to_numpy(float)
     high = df["High"].to_numpy(float)
@@ -153,6 +174,7 @@ def analyse(sym: str, name: str, df: pd.DataFrame, extra: bool) -> dict | None:
             if not valid[k] or above[k] == above[-1]:
                 break
             prev += 1
+        days2, slip = run_with_slip(close, ma_s)
         mx[str(m)] = {
             "d": r2((price / ma_s[-1] - 1) * 100),            # % above (+) / below (-) the MA
             "x": run if above[-1] else -run,                  # +k: above for k days, -k: below for k days
@@ -160,6 +182,9 @@ def analyse(sym: str, name: str, df: pd.DataFrame, extra: bool) -> dict | None:
             "lo": r2((low[-1] / ma_s[-1] - 1) * 100),         # today's low vs MA, %
             "pr": prev,                                       # days spent on the other side before the cross
         }
+        if slip:
+            mx[str(m)]["x2"] = days2                          # days since the cross, ignoring a one-day slip
+            mx[str(m)]["sg"] = slip                           # the slip was this many trading days ago
 
     def ret(k):
         return r2((price / close[-1 - k] - 1) * 100) if n > k else None
