@@ -8,6 +8,7 @@ The main yardstick is MA 150 (also MA 50 / MA 200 crosses). Setups:
   retest_slip same, but one daily close in between was up to 1% below MA 150 and the next close was back
              above it (the slip does not reset the day count); today tested the MA or is the recovery day
   defend     above MA 150 for >= 10 days, now within 0-2.5% of it or tested it intraday and held
+  momentum   turnaround momentum: 5-40 days above MA150, MA50 rising, 20-day return >= SPY + 15 pts, at a 3-month closing high
   strong     leaders: above MA 50 and MA 150, MA 150 rising, within 8% of the 52-week high,
              best 20-day return vs SPY
   rs_today   relative strength today: green on a red SPY day, or beating SPY by 2%+ on volume on a green day
@@ -71,7 +72,7 @@ def main() -> None:
     spy_r20 = (spy or {}).get("r20") or 0.0
     day = "weak" if spy_c <= -0.3 else "strong" if spy_c >= 0.3 else "flat"
 
-    out = {k: [] for k in ("cross_up", "retest", "retest_slip", "knocking", "defend", "strong", "rs_today", "support", "breakout", "warning")}
+    out = {k: [] for k in ("cross_up", "retest", "retest_slip", "knocking", "defend", "momentum", "strong", "rs_today", "support", "breakout", "warning")}
     for r in rows:
         if r["s"] in ("SPY", "QQQ"):
             continue
@@ -128,6 +129,18 @@ def main() -> None:
                 r, "defend", (f"בדקה את MA150 תוך יומי ({m150['lo']:+.1f}%) וסגרה מעליו"
                               if tested else f"{m150['d']:.1f}% מעל MA150 אחרי {m150['x']} ימים מעליו"),
                 ma(r, 150) - 0.5 * atr, (5 if tested else 0) + (2 if c > 0 else 0) + min(m150["x"], 60) / 10))
+
+        # momentum turnaround: recently reclaimed MA150 (5-40 days), MA50 rising, crushing SPY over 20 days,
+        # at a fresh 3-month closing high - even if still far below the 52-week high (e.g. RBLX Dec 2026)
+        sp = r.get("sp") or []
+        if m50 and 5 <= m150["x"] <= 40 and m50["d"] > 0 and (m50["sl"] or 0) > 0 and r20 - spy_r20 >= 15 \
+                and len(sp) >= 60 and r["p"] >= 0.97 * max(sp[-60:]):
+            ma20 = ma(r, 20) or r["p"]
+            out["momentum"].append(card(
+                r, "momentum", (f"מומנטום מתחתית: {m150['x']} ימים מעל MA150, {r20:+.1f}% ב־20 יום מול SPY {spy_r20:+.1f}%, "
+                                f"בשיא 3 חודשים; {abs(hi or 0):.1f}% מתחת לשיא שנתי"),
+                max(ma20 - 0.5 * atr, r["p"] - 2.5 * atr), min(r20 - spy_r20, 40) + min(vr, 3) * 3 - (r["rk"] / 300),
+                rel20=round(r20 - spy_r20, 2)))
 
         # leaders
         if m50 and m50["d"] > 0 and m150["d"] > 0 and (m150["sl"] or 0) > 0 and hi is not None and hi >= -8 \
