@@ -84,6 +84,7 @@ tbody tr:hover .stick{background:#131620}
     <button class="btn primary" id="save">Save screen</button>
   </div>
   <div class="bar saved" id="saved"></div>
+  <div class="bar" id="setups" hidden></div>
 
   <div class="cards">
     <div class="card" id="c-tl">
@@ -155,6 +156,11 @@ tbody tr:hover .stick{background:#131620}
       <li>From / to – טווח מותאם אישית.</li>
     </ul>
 
+    <h4>כפתורי הסטאפים</h4>
+    <ul>
+      <li>השורה "סטאפים מהסורק" מציגה את הרשימה המלאה של כל סטאפ מהדוח הלילי (המספר בסוגריים = כמה מניות). בלחיצה – <b>הסננים מתעלמים</b>, כדי ששום מניה מהסטאפ לא תתפספס. לחיצה נוספת מבטלת.</li>
+      <li>"מומנטום מתחתית" = 5–40 ימים מעל MA150, MA50 עולה, תשואת 20 יום גבוהה מ־SPY ב־15 נקודות לפחות, בשיא 3 חודשים – גם אם רחוקה מהשיא השנתי (למשל RBLX).</li>
+    </ul>
     <h4>שאר הטבלה</h4>
     <ul>
       <li><b>#</b> = דירוג לפי מחזור מסחר יומי ממוצע (1 = הנסחרת ביותר). <b>Today</b> = שינוי ביום המסחר האחרון. <b>Last 6 months</b> = גרף מחיר (ירוק = עלה בתקופה, אדום = ירד) עם קו המגמה.</li>
@@ -179,7 +185,7 @@ const DEF = {
   tl:{type:"any", st:["touch","near"], t:3},
   ma:{rel:"above", n:150, tol:2},
   rsi:{lo:40, hi:60},
-  q:"", mine:false, sort:{k:"rk", dir:1}
+  q:"", mine:false, setup:null, sort:{k:"rk", dir:1}
 };
 let S = structuredClone(DEF), D = null, shown = 150;
 const $ = id => document.getElementById(id);
@@ -289,13 +295,32 @@ function render(){
   const base = D.rows.filter(baseOk);
   ["tl","ma","rsi"].forEach(k => $("own-"+k).textContent = base.filter(pass[k]).length.toLocaleString() + " on its own");
   const searching = S.q.length > 0;
-  let rows = searching ? base : base.filter(r => ["tl","ma","rsi"].every(k => !S.on[k] || pass[k](r)));
+  // setup buttons (from insights.json): show the whole setup list and ignore the filters
+  const SETUPS = [["cross_up","חצו את ה־150"],["retest","חצתה ובודקת את ה־150"],["retest_slip","ירדה ליום וחזרה"],
+    ["knocking","מנסות לפרוץ את ה־150"],["defend","מעל ה־150 ונאבקות"],["momentum","מומנטום מתחתית"],
+    ["strong","מובילות"],["rs_today","חוזק יחסי היום"],["breakout","פריצת התנגדות"],["support","על תמיכה עולה"],["warning","אזהרות"]];
+  const M = (INS && INS.members) || null;
+  if (M) {
+    $("setups").hidden = false;
+    $("setups").innerHTML = '<span class="lbl" style="min-width:0">סטאפים מהסורק:</span>';
+    SETUPS.filter(([k]) => M[k]).forEach(([k,label]) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (S.setup === k ? " on" : "");
+      b.textContent = `${label} (${M[k].length})`;
+      b.onclick = () => { S.setup = S.setup === k ? null : k; shown = 150; render(); };
+      $("setups").appendChild(b);
+    });
+  }
+  const setupSet = (M && S.setup && M[S.setup]) ? new Set(M[S.setup]) : null;
+  let rows = searching ? base : setupSet ? base.filter(r => setupSet.has(r.s))
+           : base.filter(r => ["tl","ma","rsi"].every(k => !S.on[k] || pass[k](r)));
+  if (setupSet && !searching && S.sort.k === "rk") { const order = M[S.setup]; rows.sort((a,b) => order.indexOf(a.s) - order.indexOf(b.s)); }
   const col = COLS.find(c => c[0] === S.sort.k) || COLS[0];
   if (col[2]) rows.sort((a,b) => { const x = col[2](a), y = col[2](b);
     if (x === null || x === undefined) return 1; if (y === null || y === undefined) return -1;
     return (x < y ? -1 : x > y ? 1 : 0) * S.sort.dir; });
 
-  $("summary").innerHTML = `<b>${rows.length.toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : "match"} · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
+  $("summary").innerHTML = `<b>${rows.length.toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : setupSet ? "in setup · filters ignored" : "match"} · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
   $("thead").innerHTML = COLS.map(c => `<th data-k="${c[0]}" class="${c[0]===S.sort.k?"sorted":""}${c[0]==="s"?" stick":""}">${c[0]==="ma"?"vs MA "+S.ma.n:c[1]}${c[0]===S.sort.k?(S.sort.dir>0?" ▲":" ▼"):""}</th>`).join("");
   document.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k; if (k === "sp") return;
@@ -338,7 +363,7 @@ function renderSaved(){
 document.querySelectorAll(".sw").forEach(b => b.onclick = () => { S.on[b.dataset.k] = !S.on[b.dataset.k]; render(); });
 $("q").oninput = e => { S.q = e.target.value.trim(); shown = 150; render(); };
 $("mine").onclick = () => { S.mine = !S.mine; render(); };
-$("clear").onclick = () => { S = structuredClone(DEF); S.on = {tl:false, ma:false, rsi:false}; shown = 150; render(); };
+$("clear").onclick = () => { S = structuredClone(DEF); S.setup = null; S.on = {tl:false, ma:false, rsi:false}; shown = 150; render(); };
 $("ma-tol").onchange = e => { S.on.ma = true; S.ma.tol = Math.max(0.1, +e.target.value || 2); render(); };
 $("rsi-lo").onchange = e => { S.on.rsi = true; S.rsi.lo = +e.target.value || 0; render(); };
 $("rsi-hi").onchange = e => { S.on.rsi = true; S.rsi.hi = e.target.value === "" ? 100 : +e.target.value; render(); };
@@ -348,6 +373,8 @@ $("save").onclick = () => {
   const sv = store.get("screen:saved", {}); sv[name] = structuredClone(S); store.set("screen:saved", sv); renderSaved(); };
 
 S = Object.assign(structuredClone(DEF), store.get("screen:current", {}));
+let INS = null;
+fetch("insights.json", {cache:"no-cache"}).then(r => r.json()).then(j => { INS = j; render(); }).catch(() => {});
 fetch("data.json", {cache:"no-cache"}).then(r => r.json()).then(d => {
   D = d;
   $("foot").textContent += ` Data built ${d.built}.`;

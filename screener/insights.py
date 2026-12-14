@@ -176,10 +176,11 @@ def main() -> None:
         elif sup and sup["st"] == "broke" and (sup["bd"] or 99) <= 1 and sup["t"] >= 4:
             out["warning"].append(card(r, "warning", f"שברה תמיכה עולה עם {sup['t']} נגיעות", None, sup["t"] / 2))
 
-    counts = {}
+    counts, members = {}, {}
     for k, lst in out.items():
         counts[k] = len(lst)
         lst.sort(key=lambda x: (-x["score"], x["rk"]))
+        members[k] = [x["s"] for x in lst]          # full ranked list for the site's setup buttons
         out[k] = [x for x in lst if x["plan"] or k == "warning" or k in NO_CAP][:None if k in NO_CAP else TOP]
 
     def breadth(n):
@@ -193,7 +194,7 @@ def main() -> None:
         "asof": d["asof"], "built": d["built"], "universe": d["count"],
         "market": {"spy_c": spy_c, "spy_r20": spy_r20, "day": day,
                    "pct_above_ma50": breadth(50), "pct_above_ma150": breadth(150), "pct_above_ma200": breadth(200)},
-        "counts": counts, "setups": out, "mine": mine}, ensure_ascii=False, indent=1))
+        "counts": counts, "members": members, "setups": out, "mine": mine}, ensure_ascii=False, indent=1))
     print("insights:", counts, "day:", day)
 
 
