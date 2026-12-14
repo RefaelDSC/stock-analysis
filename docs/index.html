@@ -67,6 +67,10 @@ tbody tr:hover .stick{background:#131620}
 .legend li{margin:2px 0}
 .legend b{color:var(--text)}
 .legend .sub{font-size:12.5px}
+.why{display:block;font-size:11px;color:#f5b83d;white-space:normal;max-width:260px}
+.why.ok{color:var(--green)}
+tr.miss td{opacity:.62}
+tr.sep td{background:#1a1608;color:var(--accent);font-weight:600;cursor:default}
 [hidden]{display:none!important}
 @media (max-width:600px){header{padding:14px 12px 4px}.wrap{padding:0 8px 30px}.cards{grid-template-columns:1fr}input[type=search]{min-width:0;max-width:none;flex:1 1 100%}}
 </style>
@@ -80,11 +84,13 @@ tbody tr:hover .stick{background:#131620}
   <div class="bar">
     <input type="search" id="q" placeholder="Search ticker or company">
     <button class="chip" id="mine">My tickers only</button>
+    <button class="chip" id="nmbtn" title="מציג גם מניות שנפסלו רק בסנן אחד, עם הסיבה">Near misses</button>
     <button class="btn" id="clear">Clear all</button>
     <button class="btn primary" id="save">Save screen</button>
   </div>
   <div class="bar saved" id="saved"></div>
   <div class="bar" id="setups" hidden></div>
+  <div class="bar" id="presets"></div>
 
   <div class="cards">
     <div class="card" id="c-tl">
@@ -128,7 +134,8 @@ tbody tr:hover .stick{background:#131620}
       <li><b>Touching ≤0.5 ATR – נוגע:</b> המחיר צמוד לקו (עד חצי תנודה יומית). כאן בדרך כלל מחליטים: התמיכה מחזיקה או נשברת.</li>
       <li><b>Near ≤1.5 ATR – קרוב:</b> יום–יומיים תנודה רגילה מהקו.</li>
       <li><b>Holding – מחזיק:</b> הקו שלם אבל המחיר רחוק ממנו (יותר מ־1.5 ATR).</li>
-      <li><b>Broke ≤20d – נשבר:</b> סגירה מעבר לקו ביותר מחצי ATR ב־20 ימי המסחר האחרונים. בתמיכה = ירידה מתחת לקו (שלילי). בהתנגדות = פריצה מעליו (חיובי). בטבלה רואים כמה ימים עברו.</li>
+      <li><b>Breakout ↑ ≤20d – פריצה:</b> סגירה מעל קו התנגדות יורד ביותר מחצי ATR ב־20 ימי המסחר האחרונים (חיובי). <b>מסומן כברירת מחדל</b> – כדי שמניות שכבר פרצו (כמו RBLX) לא ייעלמו.</li>
+      <li><b>Breakdown ↓ ≤20d – שבירה:</b> סגירה מתחת לקו תמיכה עולה ביותר מחצי ATR (שלילי). לא מסומן כברירת מחדל.</li>
       <li>סימן מינוס (למשל ‎-0.1 ATR) = המחיר מעט מעבר לקו, אבל עדיין לא מספיק כדי להיחשב שבירה.</li>
     </ul>
     <h4>נגיעות – Touches</h4>
@@ -156,6 +163,12 @@ tbody tr:hover .stick{background:#131620}
       <li>From / to – טווח מותאם אישית.</li>
     </ul>
 
+    <h4>איך לא לפספס</h4>
+    <ul>
+      <li><b>Near misses</b> (דלוק כברירת מחדל): מתחת לתוצאות מוצגות באפור גם מניות שנפסלו <b>בסנן אחד בלבד</b>, עם הסיבה (למשל "Trend line: Resist. Breakout לפני 10 ימים – הסטטוס לא מסומן").</li>
+      <li><b>חיפוש</b> מציג לכל מניה אם היא עוברת את הסננים ואם לא – איזה סנן פוסל אותה ולמה.</li>
+      <li><b>תבניות סינון</b>: לחיצה אחת מגדירה סינון מוכן לפי מטרה – לפני פריצה, פריצה טרייה, קפיצה מתמיכה, בדיקת ה־150, או כל מה שמעל ה־150.</li>
+    </ul>
     <h4>כפתורי הסטאפים</h4>
     <ul>
       <li>השורה "סטאפים מהסורק" מציגה את הרשימה המלאה של כל סטאפ מהדוח הלילי (המספר בסוגריים = כמה מניות). בלחיצה – <b>הסננים מתעלמים</b>, כדי ששום מניה מהסטאפ לא תתפספס. לחיצה נוספת מבטלת.</li>
@@ -182,19 +195,21 @@ tbody tr:hover .stick{background:#131620}
 <script>
 const DEF = {
   on:{tl:true, ma:true, rsi:true},
-  tl:{type:"any", st:["touch","near"], t:3},
+  tl:{type:"any", st:["touch","near","bup"], t:3},
   ma:{rel:"above", n:150, tol:2},
   rsi:{lo:40, hi:60},
-  q:"", mine:false, setup:null, sort:{k:"rk", dir:1}
+  q:"", mine:false, setup:null, nm:true, sort:{k:"rk", dir:1}
 };
-let S = structuredClone(DEF), D = null, shown = 150;
+let S = structuredClone(DEF), D = null, shown = 300;
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d }catch(e){ return d } },
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} }
 };
-const ST = {hold:"Holding", near:"Near ≤1.5 ATR", touch:"Touching ≤0.5 ATR", broke:"Broke ≤20d"};
-const STC = {hold:"#5aa2ff", near:"#f5b83d", touch:"#2fd18b", broke:"#ff5c6c"};
+const ST = {hold:"Holding", near:"Near ≤1.5 ATR", touch:"Touching ≤0.5 ATR", bup:"Breakout ↑ ≤20d", bdn:"Breakdown ↓ ≤20d"};
+const STC = {hold:"#5aa2ff", near:"#f5b83d", touch:"#2fd18b", bup:"#a3e635", bdn:"#ff5c6c"};
+// a broken resistance is a breakout (bullish), a broken support is a breakdown (bearish)
+const stKey = (ln, side) => ln.st === "broke" ? (side === "res" ? "bup" : "bdn") : ln.st;
 
 function chips(el, items, isOn, onClick, k){
   el.innerHTML = "";
@@ -208,10 +223,10 @@ function chips(el, items, isOn, onClick, k){
 }
 
 function lineFor(r){
-  const ok = ln => ln && S.tl.st.includes(ln.st) && ln.t >= S.tl.t;
+  const ok = (ln, side) => ln && S.tl.st.includes(stKey(ln, side)) && ln.t >= S.tl.t;
   const c = [];
-  if (S.tl.type !== "res" && ok(r.sup)) c.push(["sup", r.sup]);
-  if (S.tl.type !== "sup" && ok(r.res)) c.push(["res", r.res]);
+  if (S.tl.type !== "res" && ok(r.sup, "sup")) c.push(["sup", r.sup]);
+  if (S.tl.type !== "sup" && ok(r.res, "res")) c.push(["res", r.res]);
   c.sort((a,b) => Math.abs(a[1].d) - Math.abs(b[1].d));
   return c[0] || null;
 }
@@ -233,6 +248,19 @@ const pass = {
              return S.ma.rel === "above" ? v > 0 : S.ma.rel === "below" ? v < 0 : Math.abs(v) <= S.ma.tol; },
   rsi: r => r.rsi !== null && r.rsi >= S.rsi.lo && r.rsi <= S.rsi.hi
 };
+function failWhy(k, r){
+  if (k === "tl") {
+    const L = anyLine(r);
+    if (!L) return "Trend line: אין קו מתאים";
+    const key = stKey(L[1], L[0]);
+    if (L[1].t < S.tl.t) return `Trend line: ${L[1].t} נגיעות בלבד`;
+    return `Trend line: ${L[0]==="sup"?"Support":"Resist."} ${ST[key].split(" ")[0]}${L[1].st==="broke" ? " לפני "+L[1].bd+" ימים" : " "+fmt(L[1].d,1)+" ATR"} – הסטטוס לא מסומן`;
+  }
+  if (k === "ma") { const v = maPct(r); return `MA${S.ma.n}: ${v===null?"–":(v>=0?"+":"")+v.toFixed(1)+"%"} (${S.ma.rel})`; }
+  if (k === "rsi") return `RSI ${r.rsi===null?"–":Math.round(r.rsi)} מחוץ ל־${S.rsi.lo}–${S.rsi.hi}`;
+  return k;
+}
+const fails = r => ["tl","ma","rsi"].filter(k => S.on[k] && !pass[k](r));
 function baseOk(r){
   if (S.mine && !r.x) return false;
   if (S.q){ const q = S.q.toLowerCase(); if (!r.s.toLowerCase().startsWith(q) && !r.n.toLowerCase().includes(q)) return false; }
@@ -276,7 +304,7 @@ function render(){
   [["tl","Any – no trend-line filter"],["ma","Any – no MA filter"],["rsi","Any RSI"]].forEach(([k,label]) =>
     chips($("any-"+k), [[k,label]], () => !S.on[k], () => { S.on[k] = !S.on[k]; }));
   chips($("tl-type"), [["any","Any"],["sup","Rising support"],["res","Falling resistance"]], v => S.tl.type === v, v => S.tl.type = v, "tl");
-  chips($("tl-st"), [["all","Any status"], ...Object.entries(ST)], v => v === "all" ? S.tl.st.length === 4 : S.tl.st.includes(v), v => {
+  chips($("tl-st"), [["all","Any status"], ...Object.entries(ST)], v => v === "all" ? S.tl.st.length === 5 : S.tl.st.includes(v), v => {
     if (v === "all") S.tl.st = Object.keys(ST);
     else S.tl.st = S.tl.st.includes(v) ? S.tl.st.filter(x => x !== v) : [...S.tl.st, v]; }, "tl");
   chips($("tl-t"), [[3,"3+"],[4,"4+"],[5,"5+"],[6,"6+"]], v => S.tl.t === v, v => S.tl.t = v, "tl");
@@ -289,6 +317,7 @@ function render(){
     v => { S.rsi = v==="os" ? {lo:0,hi:30} : v==="ne" ? {lo:30,hi:70} : {lo:70,hi:100}; }, "rsi");
   $("rsi-lo").value = S.rsi.lo; $("rsi-hi").value = S.rsi.hi;
   $("mine").classList.toggle("on", S.mine);
+  $("nmbtn").classList.toggle("on", S.nm);
   if (document.activeElement !== $("q")) $("q").value = S.q;
 
   // filter
@@ -307,38 +336,50 @@ function render(){
       const b = document.createElement("button");
       b.className = "chip" + (S.setup === k ? " on" : "");
       b.textContent = `${label} (${M[k].length})`;
-      b.onclick = () => { S.setup = S.setup === k ? null : k; shown = 150; render(); };
+      b.onclick = () => { S.setup = S.setup === k ? null : k; shown = 300; render(); };
       $("setups").appendChild(b);
     });
   }
   const setupSet = (M && S.setup && M[S.setup]) ? new Set(M[S.setup]) : null;
   let rows = searching ? base : setupSet ? base.filter(r => setupSet.has(r.s))
-           : base.filter(r => ["tl","ma","rsi"].every(k => !S.on[k] || pass[k](r)));
+           : base.filter(r => fails(r).length === 0);
+  // near misses only make sense when 2+ filters are on (with one filter "fails one" = everything else)
+  const showNm = !searching && !setupSet && S.nm && ["tl","ma","rsi"].filter(k => S.on[k]).length >= 2;
+  let nmRows = showNm ? base.filter(r => fails(r).length === 1) : [];
+  const nmCount = nmRows.length;
   if (setupSet && !searching && S.sort.k === "rk") { const order = M[S.setup]; rows.sort((a,b) => order.indexOf(a.s) - order.indexOf(b.s)); }
   const col = COLS.find(c => c[0] === S.sort.k) || COLS[0];
-  if (col[2]) rows.sort((a,b) => { const x = col[2](a), y = col[2](b);
+  const cmp = (a,b) => { const x = col[2](a), y = col[2](b);
     if (x === null || x === undefined) return 1; if (y === null || y === undefined) return -1;
-    return (x < y ? -1 : x > y ? 1 : 0) * S.sort.dir; });
+    return (x < y ? -1 : x > y ? 1 : 0) * S.sort.dir; };
+  if (col[2]) { rows.sort(cmp); nmRows.sort(cmp); }
+  rows = rows.concat(nmRows);   // near misses always come after the real matches
 
-  $("summary").innerHTML = `<b>${rows.length.toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : setupSet ? "in setup · filters ignored" : "match"} · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
+  $("summary").innerHTML = `<b>${(rows.length - nmCount).toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : setupSet ? "in setup · filters ignored" : "match"}${showNm ? ` · <span style="color:var(--accent)">+${nmCount.toLocaleString()} near misses (fail 1 filter)</span>` : ""} · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
   $("thead").innerHTML = COLS.map(c => `<th data-k="${c[0]}" class="${c[0]===S.sort.k?"sorted":""}${c[0]==="s"?" stick":""}">${c[0]==="ma"?"vs MA "+S.ma.n:c[1]}${c[0]===S.sort.k?(S.sort.dir>0?" ▲":" ▼"):""}</th>`).join("");
   document.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k; if (k === "sp") return;
     S.sort = S.sort.k === k ? {k, dir:-S.sort.dir} : {k, dir: k==="s"||k==="rk"||k==="tl" ? 1 : -1}; render(); });
 
-  $("tbody").innerHTML = rows.slice(0, shown).map(r => {
+  const nmStart = rows.length - nmCount;
+  $("tbody").innerHTML = rows.slice(0, shown).map((r, idx) => {
+    const sep = (showNm && idx === nmStart) ? `<tr class="sep"><td colspan="8">⬇ Near misses – נפסלו בסנן אחד בלבד (${nmCount.toLocaleString()}). הסיבה מופיעה מתחת לשם.</td></tr>` : "";
     const L = lineFor(r) || anyLine(r);
-    const tl = L ? `<span class="tl"><span class="dot" style="background:${STC[L[1].st]}"></span>${L[0]==="sup"?"Support":"Resist."} · ${ST[L[1].st].split(" ")[0]} ${L[1].st==="broke" ? L[1].bd+"d ago" : (L[1].d>=0?"":"")+fmt(L[1].d,1)+" ATR"} · ${L[1].t} touches</span>` : `<span class="sub">–</span>`;
-    return `<tr data-s="${r.s}">
+    const K = L ? stKey(L[1], L[0]) : null;
+    const tl = L ? `<span class="tl"><span class="dot" style="background:${STC[K]}"></span>${L[0]==="sup"?"Support":"Resist."} · ${ST[K].split(" ")[0]} ${L[1].st==="broke" ? L[1].bd+"d ago" : fmt(L[1].d,1)+" ATR"} · ${L[1].t} touches</span>` : `<span class="sub">–</span>`;
+    const f = fails(r);
+    const tag = f.length && (showNm || searching || setupSet) ? `<span class="why">✕ ${f.map(k => failWhy(k, r)).join(" · ")}</span>`
+              : (searching && !f.length ? `<span class="why ok">✓ עוברת את כל הסננים</span>` : "");
+    return sep + `<tr data-s="${r.s}" class="${f.length && showNm ? "miss" : ""}">
       <td class="num sub">${r.rk}</td>
-      <td class="stick"><span class="tk">${r.s}</span>${r.x?' <span class="badge">mine</span>':""}<span class="nm">${r.n}</span></td>
+      <td class="stick"><span class="tk">${r.s}</span>${r.x?' <span class="badge">mine</span>':""}<span class="nm">${r.n}</span>${tag}</td>
       <td class="num">${fmt(r.p)}</td>
       <td class="num">${sgn(r.c)}</td>
       <td>${tl}</td>
       <td class="num">${sgn(maPct(r))}</td>
       <td class="num">${r.rsi===null?"–":Math.round(r.rsi)}</td>
       <td>${spark(r)}</td></tr>`; }).join("");
-  document.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () =>
+  document.querySelectorAll("tbody tr[data-s]").forEach(tr => tr.onclick = () =>
     window.open("https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(tr.dataset.s.replace("-", ".")), "_blank"));
   $("empty").hidden = rows.length > 0;
   $("more").hidden = rows.length <= shown;
@@ -353,7 +394,7 @@ function renderSaved(){
   Object.keys(sv).forEach(name => {
     const c = document.createElement("span"); c.className = "chip";
     const a = document.createElement("button"); a.className = "x"; a.style.color = "var(--text)"; a.textContent = name;
-    a.onclick = () => { S = Object.assign(structuredClone(DEF), sv[name]); shown = 150; render(); };
+    a.onclick = () => { S = Object.assign(structuredClone(DEF), sv[name]); shown = 300; render(); };
     const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
     x.onclick = () => { delete sv[name]; store.set("screen:saved", sv); renderSaved(); };
     c.append(a, x); $("saved").appendChild(c);
@@ -361,9 +402,25 @@ function renderSaved(){
 }
 
 document.querySelectorAll(".sw").forEach(b => b.onclick = () => { S.on[b.dataset.k] = !S.on[b.dataset.k]; render(); });
-$("q").oninput = e => { S.q = e.target.value.trim(); shown = 150; render(); };
+$("q").oninput = e => { S.q = e.target.value.trim(); shown = 300; render(); };
 $("mine").onclick = () => { S.mine = !S.mine; render(); };
-$("clear").onclick = () => { S = structuredClone(DEF); S.setup = null; S.on = {tl:false, ma:false, rsi:false}; shown = 150; render(); };
+$("nmbtn").onclick = () => { S.nm = !S.nm; render(); };
+const PRESETS = [
+  ["לפני פריצה", {on:{tl:true,ma:true,rsi:false}, tl:{type:"res", st:["touch","near"], t:3}, ma:{rel:"above", n:150, tol:2}}],
+  ["פריצה טרייה ↑", {on:{tl:true,ma:true,rsi:false}, tl:{type:"res", st:["bup"], t:3}, ma:{rel:"above", n:150, tol:2}}],
+  ["קפיצה מתמיכה", {on:{tl:true,ma:true,rsi:true}, tl:{type:"sup", st:["touch","near"], t:3}, ma:{rel:"above", n:150, tol:2}, rsi:{lo:35, hi:65}}],
+  ["בדיקת ה־150", {on:{tl:false,ma:true,rsi:false}, ma:{rel:"retest", n:150, tol:2}}],
+  ["מעל ה־150, הכל", {on:{tl:false,ma:true,rsi:false}, ma:{rel:"above", n:150, tol:2}}],
+];
+function renderPresets(){
+  $("presets").innerHTML = '<span class="lbl" style="min-width:0">תבניות סינון:</span>';
+  PRESETS.forEach(([name, p]) => {
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = name;
+    b.onclick = () => { S = Object.assign(structuredClone(DEF), structuredClone(p), {q:"", setup:null, nm:S.nm, sort:S.sort}); shown = 300; render(); };
+    $("presets").appendChild(b);
+  });
+}
+$("clear").onclick = () => { S = structuredClone(DEF); S.setup = null; S.on = {tl:false, ma:false, rsi:false}; shown = 300; render(); };
 $("ma-tol").onchange = e => { S.on.ma = true; S.ma.tol = Math.max(0.1, +e.target.value || 2); render(); };
 $("rsi-lo").onchange = e => { S.on.rsi = true; S.rsi.lo = +e.target.value || 0; render(); };
 $("rsi-hi").onchange = e => { S.on.rsi = true; S.rsi.hi = e.target.value === "" ? 100 : +e.target.value; render(); };
@@ -373,6 +430,10 @@ $("save").onclick = () => {
   const sv = store.get("screen:saved", {}); sv[name] = structuredClone(S); store.set("screen:saved", sv); renderSaved(); };
 
 S = Object.assign(structuredClone(DEF), store.get("screen:current", {}));
+if (S.tl && S.tl.st && S.tl.st.includes("broke")) S.tl.st = [...new Set(S.tl.st.filter(x => x !== "broke").concat(["bup","bdn"]))];
+if (!S.tl.st.includes("bup") && !store.get("screen:bup-migrated", false)) { S.tl.st.push("bup"); }
+store.set("screen:bup-migrated", true);
+renderPresets();
 let INS = null;
 fetch("insights.json", {cache:"no-cache"}).then(r => r.json()).then(j => { INS = j; render(); }).catch(() => {});
 fetch("data.json", {cache:"no-cache"}).then(r => r.json()).then(d => {
