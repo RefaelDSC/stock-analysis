@@ -53,6 +53,32 @@ def _fetch(url: str) -> str:
         return r.read().decode("utf-8", "replace")
 
 
+def load_market_caps() -> dict[str, float]:
+    """Market cap (USD) for every US-listed stock from Nasdaq's free screener API (one request).
+    Returns {} on any failure - the site then shows '-' instead of a market cap."""
+    url = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&offset=0&download=true"
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+        caps = {}
+        for row in (j.get("data") or {}).get("rows") or []:
+            sym = (row.get("symbol") or "").strip().replace("/", "-").replace(".", "-")
+            try:
+                mc = float(str(row.get("marketCap") or "").replace(",", ""))
+            except ValueError:
+                continue
+            if sym and mc > 0:
+                caps[sym] = mc
+        print(f"market caps: {len(caps)}", flush=True)
+        return caps
+    except Exception as e:
+        print(f"market caps unavailable: {e}", flush=True)
+        return {}
+
+
 def load_universe() -> dict[str, str]:
     """Return {yahoo_symbol: company name} for US-listed common stocks."""
     names: dict[str, str] = {}
@@ -235,9 +261,11 @@ def sample_data() -> tuple[dict[str, str], dict[str, pd.DataFrame]]:
 def main() -> None:
     sample = "--sample" in sys.argv
     t0 = time.time()
+    caps: dict[str, float] = {}
     if sample:
         names, data = sample_data()
     else:
+        caps = load_market_caps()
         names = load_universe()
         print(f"universe: {len(names)} symbols", flush=True)
         tickers = sorted(set(names) | set(EXTRA_TICKERS))
@@ -261,6 +289,8 @@ def main() -> None:
     rows.sort(key=lambda r: -r["dv"])
     for i, r in enumerate(rows, 1):
         r["rk"] = i  # rank by liquidity (the "#" column)
+        mc = caps.get(r["s"])
+        r["mc"] = round(mc / 1e9, 3) if mc else None   # market cap in $ billions
 
     if not sample and len(rows) < 500:
         # Yahoo throttled or failed: keep yesterday's file instead of publishing a broken one

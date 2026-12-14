@@ -4,6 +4,9 @@ on:
   schedule:
     # 21:17 UTC Mon-Fri = shortly after the US close (23:17 Israel time in winter)
     - cron: "17 21 * * 1-5"
+    # intraday snapshots (prices are the live daily bar at run time): ~17:45 and ~20:15 Israel time in winter
+    - cron: "43 15 * * 1-5"
+    - cron: "13 18 * * 1-5"
   workflow_dispatch: {}
 
 permissions:

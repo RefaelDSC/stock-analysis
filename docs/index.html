@@ -39,15 +39,21 @@ button{font:inherit;cursor:pointer}
 .sw.on{background:var(--accent)}
 .sw.on::after{left:17px;background:#111}
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-table{border-collapse:collapse;width:100%;min-width:860px}
-th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+table{border-collapse:collapse;width:100%;min-width:1180px;table-layout:fixed}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle;overflow:hidden;text-overflow:ellipsis}
+th.num{text-align:right}
+td.stock{white-space:normal}
+.evs{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.ev{font-size:10.5px;padding:1px 6px;border-radius:5px;border:1px solid;white-space:nowrap}
+.ev.up{color:#2fd18b;border-color:#1f5c45;background:rgba(47,209,139,.08)}
+.ev.dn{color:#ff5c6c;border-color:#6b2a33;background:rgba(255,92,108,.08)}
 th{position:sticky;top:0;background:var(--panel2);color:var(--mute);font-weight:600;font-size:12px;cursor:pointer;user-select:none}
 th.sorted{color:var(--accent)}
 tbody tr{cursor:pointer}
 tbody tr:hover{background:#131620}
 td.num{text-align:right;font-variant-numeric:tabular-nums}
 .tk{font-weight:700}
-.nm{color:var(--mute);font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;display:block}
+.nm{color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 .pos{color:var(--green)}.neg{color:var(--red)}
 .tl{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
 .dot{width:8px;height:8px;border-radius:50%}
@@ -169,6 +175,11 @@ tr.sep td{background:#1a1608;color:var(--accent);font-weight:600;cursor:default}
       <li><b>חיפוש</b> מציג לכל מניה אם היא עוברת את הסננים ואם לא – איזה סנן פוסל אותה ולמה.</li>
       <li><b>תבניות סינון</b>: לחיצה אחת מגדירה סינון מוכן לפי מטרה – לפני פריצה, פריצה טרייה, קפיצה מתמיכה, בדיקת ה־150, או כל מה שמעל ה־150.</li>
     </ul>
+    <h4>🔥 פרצו היום</h4>
+    <ul>
+      <li>מסמן מניות שביום המסחר האחרון בנתונים: פרצו קו התנגדות יורד, חצו מעל MA150, או סגרו בשיא 3 חודשים בנפח פי 1.5 ומעלה. התגית הירוקה מופיעה מתחת לשם המניה; תגית אדומה = שבירה/ירידה מתחת ל־MA150 היום.</li>
+      <li>הנתונים מתעדכנים 3 פעמים ביום מסחר: ~17:45 ו־~20:15 (תמונת מצב תוך־יומית) ו־~23:20 (סגירה). השעה מופיעה בתחתית הדף ("Data built").</li>
+    </ul>
     <h4>כפתורי הסטאפים</h4>
     <ul>
       <li>השורה "סטאפים מהסורק" מציגה את הרשימה המלאה של כל סטאפ מהדוח הלילי (המספר בסוגריים = כמה מניות). בלחיצה – <b>הסננים מתעלמים</b>, כדי ששום מניה מהסטאפ לא תתפספס. לחיצה נוספת מבטלת.</li>
@@ -183,6 +194,7 @@ tr.sep td{background:#1a1608;color:var(--accent);font-weight:600;cursor:default}
   </details>
   <div class="tablewrap">
     <table>
+      <colgroup id="colgrp"></colgroup>
       <thead><tr id="thead"></tr></thead>
       <tbody id="tbody"></tbody>
     </table>
@@ -286,6 +298,7 @@ const sgn = (v, d=2) => v === null ? "–" : `<span class="${v >= 0 ? "pos" : "n
 const COLS = [
   ["rk","#", r => r.rk, true],
   ["s","Stock", r => r.s],
+  ["mc","Mkt cap", r => r.mc, true],
   ["p","Price", r => r.p, true],
   ["c","Today", r => r.c, true],
   ["tl","Trend line", r => { const l = lineFor(r) || anyLine(r); return l ? Math.abs(l[1].d) : 99; }, true],
@@ -293,6 +306,30 @@ const COLS = [
   ["rsi","RSI 14", r => r.rsi, true],
   ["sp","Last 6 months", null]
 ];
+function dataLabel(){
+  const day = new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}) UTC$/.exec(D.built || "");
+  if (!m) return "close of " + day;
+  const built = new Date(`${m[1]}T${m[2]}:${m[3]}:00Z`);
+  const il = built.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jerusalem"});
+  const intraday = m[1] === D.asof && +m[2] < 21;   // US close is 21:00 UTC in winter
+  return intraday ? `<span style="color:var(--accent)">intraday snapshot ${day}, ${il} Israel time</span>` : "close of " + day;
+}
+const NUMCOLS = new Set(["rk","mc","p","c","ma","rsi"]);
+const WIDTHS = {rk:54, s:250, mc:92, p:92, c:84, tl:270, ma:96, rsi:64, sp:150};
+const fmtCap = v => v === null || v === undefined ? "–" : v >= 1000 ? "$" + (v/1000).toFixed(2) + "T" : v >= 1 ? "$" + v.toFixed(1) + "B" : "$" + Math.round(v*1000) + "M";
+// what happened on the last trading day in the data ("today")
+function todayEvents(r){
+  const ev = [];
+  if (r.res && r.res.st === "broke" && r.res.bd === 0) ev.push(["up", "פרצה היום התנגדות ↑"]);
+  if (r.sup && r.sup.st === "broke" && r.sup.bd === 0) ev.push(["dn", "שברה היום תמיכה ↓"]);
+  const m = (r.mx || {})["150"];
+  if (m && m.x === 1) ev.push(["up", "חצתה היום מעל MA150"]);
+  if (m && m.x === -1) ev.push(["dn", "ירדה היום מתחת ל־MA150"]);
+  const sp = r.sp || [];
+  if (sp.length > 61 && sp[sp.length-1] > Math.max(...sp.slice(-61, -1)) && (r.vr || 0) >= 1.5) ev.push(["up", "שיא 3 חודשים בנפח ×" + (r.vr||0).toFixed(1)]);
+  return ev;
+}
 
 function render(){
   if (!D) return;
@@ -325,10 +362,13 @@ function render(){
   ["tl","ma","rsi"].forEach(k => $("own-"+k).textContent = base.filter(pass[k]).length.toLocaleString() + " on its own");
   const searching = S.q.length > 0;
   // setup buttons (from insights.json): show the whole setup list and ignore the filters
-  const SETUPS = [["cross_up","חצו את ה־150"],["retest","חצתה ובודקת את ה־150"],["retest_slip","ירדה ליום וחזרה"],
+  const SETUPS = [["today","🔥 פרצו היום"],["cross_up","חצו את ה־150"],["retest","חצתה ובודקת את ה־150"],["retest_slip","ירדה ליום וחזרה"],
     ["knocking","מנסות לפרוץ את ה־150"],["defend","מעל ה־150 ונאבקות"],["momentum","מומנטום מתחתית"],
     ["strong","מובילות"],["rs_today","חוזק יחסי היום"],["breakout","פריצת התנגדות"],["support","על תמיכה עולה"],["warning","אזהרות"]];
-  const M = (INS && INS.members) || null;
+  const M0 = (INS && INS.members) || {};
+  const todayUp = D.rows.filter(r => todayEvents(r).some(e => e[0] === "up"));
+  todayUp.sort((a,b) => a.rk - b.rk);
+  const M = Object.assign({today: todayUp.map(r => r.s)}, M0);
   if (M) {
     $("setups").hidden = false;
     $("setups").innerHTML = '<span class="lbl" style="min-width:0">סטאפים מהסורק:</span>';
@@ -355,24 +395,26 @@ function render(){
   if (col[2]) { rows.sort(cmp); nmRows.sort(cmp); }
   rows = rows.concat(nmRows);   // near misses always come after the real matches
 
-  $("summary").innerHTML = `<b>${(rows.length - nmCount).toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : setupSet ? "in setup · filters ignored" : "match"}${showNm ? ` · <span style="color:var(--accent)">+${nmCount.toLocaleString()} near misses (fail 1 filter)</span>` : ""} · close of ${new Date(D.asof+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}`;
-  $("thead").innerHTML = COLS.map(c => `<th data-k="${c[0]}" class="${c[0]===S.sort.k?"sorted":""}${c[0]==="s"?" stick":""}">${c[0]==="ma"?"vs MA "+S.ma.n:c[1]}${c[0]===S.sort.k?(S.sort.dir>0?" ▲":" ▼"):""}</th>`).join("");
+  $("summary").innerHTML = `<b>${(rows.length - nmCount).toLocaleString()}</b> of ${D.count.toLocaleString()} stocks ${searching ? "found · search ignores filters" : setupSet ? "in setup · filters ignored" : "match"}${showNm ? ` · <span style="color:var(--accent)">+${nmCount.toLocaleString()} near misses (fail 1 filter)</span>` : ""} · ${dataLabel()}`;
+  $("colgrp").innerHTML = COLS.map(c => `<col style="width:${WIDTHS[c[0]]}px">`).join("");
+  $("thead").innerHTML = COLS.map(c => `<th data-k="${c[0]}" class="${c[0]===S.sort.k?"sorted":""}${c[0]==="s"?" stick":""}${NUMCOLS.has(c[0])?" num":""}">${c[0]==="ma"?"vs MA "+S.ma.n:c[1]}${c[0]===S.sort.k?(S.sort.dir>0?" ▲":" ▼"):""}</th>`).join("");
   document.querySelectorAll("th").forEach(th => th.onclick = () => {
     const k = th.dataset.k; if (k === "sp") return;
     S.sort = S.sort.k === k ? {k, dir:-S.sort.dir} : {k, dir: k==="s"||k==="rk"||k==="tl" ? 1 : -1}; render(); });
 
   const nmStart = rows.length - nmCount;
   $("tbody").innerHTML = rows.slice(0, shown).map((r, idx) => {
-    const sep = (showNm && idx === nmStart) ? `<tr class="sep"><td colspan="8">⬇ Near misses – נפסלו בסנן אחד בלבד (${nmCount.toLocaleString()}). הסיבה מופיעה מתחת לשם.</td></tr>` : "";
+    const sep = (showNm && idx === nmStart) ? `<tr class="sep"><td colspan="9">⬇ Near misses – נפסלו בסנן אחד בלבד (${nmCount.toLocaleString()}). הסיבה מופיעה מתחת לשם.</td></tr>` : "";
     const L = lineFor(r) || anyLine(r);
     const K = L ? stKey(L[1], L[0]) : null;
-    const tl = L ? `<span class="tl"><span class="dot" style="background:${STC[K]}"></span>${L[0]==="sup"?"Support":"Resist."} · ${ST[K].split(" ")[0]} ${L[1].st==="broke" ? L[1].bd+"d ago" : fmt(L[1].d,1)+" ATR"} · ${L[1].t} touches</span>` : `<span class="sub">–</span>`;
+    const tl = L ? `<span class="tl"><span class="dot" style="background:${STC[K]}"></span>${L[0]==="sup"?"Support":"Resist."} · ${ST[K].split(" ")[0]} ${L[1].st==="broke" ? (L[1].bd === 0 ? "today" : L[1].bd+"d ago") : fmt(L[1].d,1)+" ATR"} · ${L[1].t} touches</span>` : `<span class="sub">–</span>`;
     const f = fails(r);
-    const tag = f.length && (showNm || searching || setupSet) ? `<span class="why">✕ ${f.map(k => failWhy(k, r)).join(" · ")}</span>`
+    const tag = f.length && (showNm || searching) ? `<span class="why">✕ ${f.map(k => failWhy(k, r)).join(" · ")}</span>`
               : (searching && !f.length ? `<span class="why ok">✓ עוברת את כל הסננים</span>` : "");
     return sep + `<tr data-s="${r.s}" class="${f.length && showNm ? "miss" : ""}">
       <td class="num sub">${r.rk}</td>
-      <td class="stick"><span class="tk">${r.s}</span>${r.x?' <span class="badge">mine</span>':""}<span class="nm">${r.n}</span>${tag}</td>
+      <td class="stick stock"><span class="tk">${r.s}</span>${r.x?' <span class="badge">mine</span>':""}<span class="nm" title="${r.n}">${r.n}</span>${(() => { const e = todayEvents(r); return e.length ? `<div class="evs">${e.map(([k,t]) => `<span class="ev ${k}">${t}</span>`).join("")}</div>` : ""; })()}${tag}</td>
+      <td class="num">${fmtCap(r.mc)}</td>
       <td class="num">${fmt(r.p)}</td>
       <td class="num">${sgn(r.c)}</td>
       <td>${tl}</td>
