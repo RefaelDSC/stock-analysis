@@ -53,30 +53,91 @@ def _fetch(url: str) -> str:
         return r.read().decode("utf-8", "replace")
 
 
-def load_market_caps() -> dict[str, float]:
-    """Market cap (USD) for every US-listed stock from Nasdaq's free screener API (one request).
-    Returns {} on any failure - the site then shows '-' instead of a market cap."""
+SHARES_CACHE = Path(__file__).resolve().parent / "shares_cache.json"
+_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
+
+def _norm(sym: str) -> str:
+    return (sym or "").strip().upper().replace("/", "-").replace(".", "-")
+
+
+def _caps_nasdaq() -> dict[str, float]:
     url = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&offset=0&download=true"
-    try:
-        req = urllib.request.Request(url, headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-            "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            j = json.loads(r.read().decode("utf-8", "replace"))
-        caps = {}
-        for row in (j.get("data") or {}).get("rows") or []:
-            sym = (row.get("symbol") or "").strip().replace("/", "-").replace(".", "-")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": _UA, "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+        "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        j = json.loads(r.read().decode("utf-8", "replace"))
+    caps = {}
+    for row in (j.get("data") or {}).get("rows") or []:
+        try:
+            mc = float(str(row.get("marketCap") or "").replace(",", ""))
+        except ValueError:
+            continue
+        sym = _norm(row.get("symbol"))
+        if sym and mc > 0:
+            caps[sym] = mc
+    return caps
+
+
+def _caps_tradingview() -> dict[str, float]:
+    """TradingView's public screener endpoint: market_cap_basic for all US stocks in one request."""
+    body = json.dumps({"markets": ["america"], "columns": ["name", "market_cap_basic"],
+                       "filter": [{"left": "market_cap_basic", "operation": "greater", "right": 0}],
+                       "range": [0, 20000]}).encode()
+    req = urllib.request.Request("https://scanner.tradingview.com/america/scan", data=body, method="POST",
+                                 headers={"User-Agent": _UA, "Content-Type": "application/json",
+                                          "Origin": "https://www.tradingview.com", "Referer": "https://www.tradingview.com/"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        j = json.loads(r.read().decode("utf-8", "replace"))
+    caps = {}
+    for row in j.get("data") or []:
+        d = row.get("d") or []
+        if len(d) < 2 or not d[1]:
+            continue
+        sym = _norm(d[0])
+        if sym and sym not in caps and float(d[1]) > 0:
+            caps[sym] = float(d[1])
+    return caps
+
+
+def load_market_caps() -> dict[str, float]:
+    """Live market cap (USD) per symbol: Nasdaq's screener API, else TradingView's screener.
+    Returns {} if both fail - build then falls back to cached shares x today's close."""
+    for name, fn in (("nasdaq", _caps_nasdaq), ("tradingview", _caps_tradingview)):
+        for attempt in (1, 2):
             try:
-                mc = float(str(row.get("marketCap") or "").replace(",", ""))
-            except ValueError:
-                continue
-            if sym and mc > 0:
-                caps[sym] = mc
-        print(f"market caps: {len(caps)}", flush=True)
-        return caps
-    except Exception as e:
-        print(f"market caps unavailable: {e}", flush=True)
-        return {}
+                caps = fn()
+                if len(caps) > 1000:
+                    print(f"market caps: {len(caps)} from {name}", flush=True)
+                    return caps
+                print(f"market caps from {name}: only {len(caps)}", flush=True)
+            except Exception as e:
+                print(f"market caps from {name} failed (try {attempt}): {e}", flush=True)
+            time.sleep(3)
+    print("market caps unavailable from all sources - using cached shares", flush=True)
+    return {}
+
+
+def apply_market_caps(rows: list[dict], caps: dict[str, float]) -> None:
+    """r['mc'] in $B. Live caps refresh the shares cache (cap / close); a symbol without a live cap
+    gets cached shares x today's close, so the column is always filled and moves with the price."""
+    try:
+        cache = json.loads(SHARES_CACHE.read_text()) if SHARES_CACHE.exists() else {}
+    except Exception:
+        cache = {}
+    live = cached = 0
+    for r in rows:
+        mc = caps.get(r["s"])
+        if mc and r.get("p"):
+            cache[r["s"]] = round(mc / r["p"])
+            live += 1
+        elif cache.get(r["s"]) and r.get("p"):
+            mc = cache[r["s"]] * r["p"]
+            cached += 1
+        r["mc"] = round(mc / 1e9, 3) if mc else None   # market cap in $ billions
+    SHARES_CACHE.write_text(json.dumps(cache, separators=(",", ":"), sort_keys=True))
+    print(f"market cap: {live} live, {cached} from cached shares, {len(rows) - live - cached} missing", flush=True)
 
 
 def load_universe() -> dict[str, str]:
@@ -289,8 +350,7 @@ def main() -> None:
     rows.sort(key=lambda r: -r["dv"])
     for i, r in enumerate(rows, 1):
         r["rk"] = i  # rank by liquidity (the "#" column)
-        mc = caps.get(r["s"])
-        r["mc"] = round(mc / 1e9, 3) if mc else None   # market cap in $ billions
+    apply_market_caps(rows, caps)
 
     if not sample and len(rows) < 500:
         # Yahoo throttled or failed: keep yesterday's file instead of publishing a broken one
