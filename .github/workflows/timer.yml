@@ -1,0 +1,85 @@
+name: On-time trigger
+
+# GitHub starts scheduled runs hours late. This workflow keeps the screener on time for free:
+# it waits on a runner until the exact time (New York time, so daylight saving is handled),
+# starts "Nightly screener build" and then starts itself again for the next time of the day.
+# The schedules below only start the day's chain; a late start is fine because the chain
+# just waits for the next time. Targets (New York): 10:45 and 13:15 intraday, 16:20 after the close.
+
+on:
+  schedule:
+    - cron: "30 5 * * 1-5"
+    - cron: "30 8 * * 1-5"
+    - cron: "30 11 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: on-time-trigger
+  cancel-in-progress: false
+
+jobs:
+  wait-and-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Wait for the next time and start the build
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, time
+          from datetime import datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+
+          NY = ZoneInfo("America/New_York")
+          TARGETS = [(10, 45), (13, 15), (16, 20)]
+          MAX_WAIT = 5 * 3600 + 40 * 60          # stay under the 6-hour job limit
+
+          def gh(*args):
+              return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
+
+          def next_target(now):
+              ny = now.astimezone(NY)
+              if ny.weekday() >= 5:
+                  return None
+              for h, m in TARGETS:
+                  t = ny.replace(hour=h, minute=m, second=0, microsecond=0)
+                  if t > ny - timedelta(minutes=2):
+                      return t.astimezone(timezone.utc)
+              return None                         # day is done; tomorrow's schedule starts a new chain
+
+          now = datetime.now(timezone.utc)
+          target = next_target(now)
+          if target is None:
+              print("no more targets today")
+              sys.exit(0)
+
+          wait = (target - now).total_seconds()
+          if wait > MAX_WAIT:
+              print(f"target {target:%H:%M} UTC is {wait/3600:.1f}h away: waiting {MAX_WAIT/3600:.1f}h, then handing over")
+              time.sleep(MAX_WAIT)
+              gh("-X", "POST", f"repos/{os.environ['REPO']}/actions/workflows/timer.yml/dispatches", "-f", "ref=main")
+              sys.exit(0)
+
+          print(f"waiting {wait/60:.0f} min for {target:%H:%M} UTC")
+          time.sleep(max(0, wait))
+
+          repo = os.environ["REPO"]
+          runs = json.loads(gh(f"repos/{repo}/actions/workflows/nightly.yml/runs?per_page=5"))["workflow_runs"]
+          recent = [r for r in runs if datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")) > datetime.now(timezone.utc) - timedelta(minutes=25)]
+          if recent:
+              print(f"a build already started at {recent[0]['created_at']}: not starting another")
+          else:
+              gh("-X", "POST", f"repos/{repo}/actions/workflows/nightly.yml/dispatches", "-f", "ref=main")
+              print("started Nightly screener build")
+
+          time.sleep(90)                          # step past this target before looking for the next one
+          if next_target(datetime.now(timezone.utc)) is not None:
+              gh("-X", "POST", f"repos/{repo}/actions/workflows/timer.yml/dispatches", "-f", "ref=main")
+              print("handed over to the next time")
+          PY
