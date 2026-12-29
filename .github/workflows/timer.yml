@@ -78,7 +78,7 @@ jobs:
               gh("-X", "POST", f"repos/{repo}/actions/workflows/nightly.yml/dispatches", "-f", "ref=main")
               print("started Nightly screener build")
 
-          time.sleep(90)                          # step past this target before looking for the next one
+          time.sleep(150)                         # step past this target (and its 2-minute grace) before looking for the next one
           if next_target(datetime.now(timezone.utc)) is not None:
               gh("-X", "POST", f"repos/{repo}/actions/workflows/timer.yml/dispatches", "-f", "ref=main")
               print("handed over to the next time")
