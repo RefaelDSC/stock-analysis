@@ -102,9 +102,9 @@ def _caps_tradingview() -> dict[str, float]:
 
 
 def load_market_caps() -> dict[str, float]:
-    """Live market cap (USD) per symbol: Nasdaq's screener API, else TradingView's screener.
+    """Live market cap (USD) per symbol: TradingView's screener (same numbers as TradingView), else Nasdaq's API.
     Returns {} if both fail - build then falls back to cached shares x today's close."""
-    for name, fn in (("nasdaq", _caps_nasdaq), ("tradingview", _caps_tradingview)):
+    for name, fn in (("tradingview", _caps_tradingview), ("nasdaq", _caps_nasdaq)):
         for attempt in (1, 2):
             try:
                 caps = fn()
